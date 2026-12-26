@@ -1,0 +1,54 @@
+# Watches how enemies move in a built map: starts the game in a window, runs console commands from a steps file and logs every enemy's position.
+# usage: ai-test.ps1 -Map AITest -Steps work\ai\steps.txt      each line: <seconds to wait first> <commands, separated by |>;  "shot" takes a picture
+# Run it from the Terminal panel, or the game cannot find Steam. The result is work\ai\<Map>.log; read it with tools\ai_report.py.
+param([Parameter(Mandatory)][string]$Map, [Parameter(Mandatory)][string]$Steps, [int]$Load = 21)
+$root = Split-Path $PSScriptRoot; $doc = "$env:USERPROFILE\Documents\My Games\UnrealEngine3\TakedownGame"; $cfg = "$root\game\TakedownGame\Config"; $bin = "$root\game\Binaries\Win64"
+if (Get-Process 'TakedownGame-Win64-Shipping' -ErrorAction SilentlyContinue) { 'The game is already running. Close it first.'; exit 2 }
+Add-Type -AssemblyName System.Drawing
+Add-Type @"
+using System;using System.Runtime.InteropServices;
+public class Win{ public struct R{public int L,T,Rt,B;}
+[DllImport("user32.dll")]public static extern bool GetClientRect(IntPtr h,out R r);
+[DllImport("user32.dll")]public static extern bool PrintWindow(IntPtr h,IntPtr dc,uint f);
+[DllImport("user32.dll")]public static extern bool SetProcessDPIAware();
+[DllImport("user32.dll")]public static extern bool ShowWindow(IntPtr h,int c);
+[DllImport("user32.dll")]public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);}
+"@
+[void][Win]::SetProcessDPIAware()
+$enc = [Text.Encoding]::GetEncoding(1252); $macro = "$root\game\Binaries\tdx-test.txt"
+# Copies of the player's settings: one with a test key (F7 runs our command file), one that shows the enemy messages in the log.
+$t = [IO.File]::ReadAllText("$doc\Config\TakedownInput.ini", $enc)
+$t = $t -replace '(?m)^Bindings=.*\r?\n', ''      # no other key or mouse movement may disturb the test
+$t = $t -replace '(?m)^\[GameFramework\.DebugCameraInput\]', "Bindings=(Name=`"F7`",Command=`"exec tdx-test.txt`")`r`n`r`n[GameFramework.DebugCameraInput]"
+[IO.File]::WriteAllText("$cfg\TDX-TestInput.ini", $t, $enc)
+$t = [IO.File]::ReadAllText("$doc\Config\TakedownEngine.ini", $enc)
+$t = $t -replace '(?m)^\+?Suppress=(TD|Takedown|BlockedMove|MoveToGoal|MoveToEnemy|AINoise|Context|PercentTravel|DevNavMesh|DevPath)\w*\r?\n', ''
+[IO.File]::WriteAllText("$cfg\TDX-TestEngine.ini", $t, $enc)
+$l, $m, $h = (Get-Content "$root\mapmaker\built\$Map.txt") -split ' ' | ForEach-Object { [int]$_ }
+$game = if (Test-Path "$root\mapmaker\built\$Map.game") { (Get-Content "$root\mapmaker\built\$Map.game" -TotalCount 1).Trim() } else { 'TDTangoHuntGame' }
+& "$PSScriptRoot\solo-settings.ps1" -Light $l, $l, $l -Medium $m, $m, $m -Heavy $h, $h, $h
+$backup = "$root\work\config-backup-$(Get-Date -Format yyyyMMdd-HHmmss)"; Copy-Item "$doc\Config" $backup -Recurse
+$c = $null; $n = 0; Remove-Item "$doc\Config\TDX-Test*.ini"      # the game's own copies of our test settings, or it would keep using old ones
+try {
+    $c = Start-Process "$bin\TakedownGame-Win64-Shipping.exe" -WorkingDirectory $bin -PassThru -ArgumentList "TDX_$Map`?Game=TakedownGame.$game`?Difficulty=0",
+        "-GAMEINI=$cfg\TDX-SoloGame.ini", "-INPUTINI=$cfg\TDX-TestInput.ini", "-ENGINEINI=$cfg\TDX-TestEngine.ini", '-windowed', '-ResX=960', '-ResY=540', '-forcelogflush'
+    Start-Sleep $Load
+    foreach ($line in Get-Content $Steps) {
+        if ($line -notmatch '^\s*([\d.]+)\s+(.+)$') { continue }
+        Start-Sleep -Milliseconds ([int]([double]$Matches[1] * 1000)); $do = $Matches[2]; $c.Refresh()
+        if ($c.HasExited) { 'game closed by itself'; break }
+        if ($do -eq 'shot') {
+            $n++; $r = New-Object Win+R; [void][Win]::GetClientRect($c.MainWindowHandle, [ref]$r); if ($r.Rt -le 0) { [void][Win]::ShowWindow($c.MainWindowHandle, 4); Start-Sleep -Milliseconds 700; [void][Win]::GetClientRect($c.MainWindowHandle, [ref]$r) }      # minimised: bring it back
+            if ($r.Rt -le 0) { 'no picture'; continue }
+            $b = New-Object Drawing.Bitmap $r.Rt, $r.B; $g = [Drawing.Graphics]::FromImage($b); $dc = $g.GetHdc(); [void][Win]::PrintWindow($c.MainWindowHandle, $dc, 3); $g.ReleaseHdc($dc); $b.Save("$root\work\ai\$Map-$n.png"); continue
+        }
+        [IO.File]::WriteAllLines($macro, [string[]]($do -split '\s*\|\s*'), [Text.Encoding]::ASCII)
+        [void][Win]::PostMessage($c.MainWindowHandle, 0x100, [IntPtr]0x76, [IntPtr]0x00410001); Start-Sleep -Milliseconds 120
+        [void][Win]::PostMessage($c.MainWindowHandle, 0x101, [IntPtr]0x76, [IntPtr]0xC0410001L)
+    }
+} finally {
+    if ($c) { $c.Refresh(); if (-not $c.HasExited) { Stop-Process -Id $c.Id -Force } }
+    Start-Sleep 2; Copy-Item "$backup\*" "$doc\Config" -Force; Remove-Item $backup -Recurse; Remove-Item "$doc\Config\TDX-Test*.ini"; Remove-Item $macro -ErrorAction SilentlyContinue
+}
+Copy-Item "$doc\Logs\Launch.log" "$root\work\ai\$Map.log"
+'AI TEST DONE'

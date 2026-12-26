@@ -1,0 +1,7 @@
+0 God | Invisible true
+0.4 BugItGo 600 -100 95 -7000 49152 0 | Walk
+0.8 shot
+0.1 StartFire
+0.5 StopFire
+0.8 shot
+3.5 shot

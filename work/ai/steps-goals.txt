@@ -1,0 +1,35 @@
+0 God | Invisible true
+0.4 BugItGo -600 60 190 -1500 49152 0
+0.8 shot
+0.1 BugItGo 600 60 190 -2000 49152 0
+0.8 shot
+0.1 BugItGo -1000 -170 95 0 49152 0 | Walk
+0.8 StartUse
+2.5 shot
+4.0 shot
+0.1 EndUse | BugItGo -700 -170 95 0 49152 0 | Walk
+0.6 StartUse
+4.8 shot
+0.1 EndUse | BugItGo -400 -170 95 0 49152 0 | Walk
+0.6 StartUse
+4.8 shot
+0.1 EndUse | BugItGo -100 -150 95 -4000 49152 0 | Walk
+0.6 StartUse
+2.5 shot
+3.2 shot
+0.1 EndUse | BugItGo 150 -170 95 -4000 49152 0 | Walk
+0.6 StartUse
+1.5 EndUse | BugItGo 400 -170 95 -4000 49152 0 | Walk
+0.6 StartUse
+1.5 shot
+0.1 EndUse | BugItGo 700 -170 95 -4000 49152 0 | Walk
+0.6 StartUse
+2.4 shot
+0.1 EndUse | BugItGo 900 -170 95 -4000 49152 0 | Walk
+0.6 StartUse
+2.4 EndUse | BugItGo 1080 -170 95 -4000 49152 0 | Walk
+0.6 StartUse
+2.4 EndUse | BugItGo -100 180 95 -8600 16384 0 | Walk
+0.8 StartFire
+0.3 StopFire
+0.6 shot

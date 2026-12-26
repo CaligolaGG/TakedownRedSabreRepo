@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Map maker - Takedown: Red Sabre</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<header>
+  <input id="name" maxlength="14" spellcheck="false" title="Map name: letters and digits, up to 14" aria-label="Map name">
+  <span id="saved"></span>
+  <button id="new">New</button><button id="open">Open</button><button id="save">Save</button>
+  <span class="gap"></span>
+  <button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Y">Redo</button>
+  <span class="gap"></span>
+  <div class="seg" id="view"><button data-v="2d">Top 2D</button><button data-v="3d">3D</button></div>
+  <label>Storey <select id="level"></select></label>
+  <label>Snap <select id="snap"><option value="1">off</option><option>8</option><option>16</option><option>32</option><option>64</option></select></label>
+  <label><input type="checkbox" id="ceil"> Ceilings</label>
+  <label title="In 3D: show the storeys above the chosen one"><input type="checkbox" id="upper"> Upper storeys</label>
+  <span class="fill"></span>
+  <button id="test" class="go">Test map</button>
+  <button id="build">Build for game</button>
+</header>
+<main>
+  <nav>
+    <div class="tabs" id="tabs"><button data-t="build">Build</button><button data-t="objects">Objects</button><button data-t="spawns">Spawns</button><button data-t="goals">Objectives</button><button data-t="map">Map</button></div>
+    <div id="menu"></div>
+  </nav>
+  <section id="stage"><div id="view3d"></div><div id="band" hidden></div><div id="hint"></div><div id="tools" class="seg"><button data-g="move" title="G">Move</button><button data-g="rotate" title="T">Rotate</button><button data-g="scale" title="B">Resize</button></div>
+    <div id="camera"><button id="spawn" title="Bring the camera to the player spawn (H). Press again for the next spawn.">Go to player spawn</button>
+      <span class="seg" id="around"><span>Turn around</span><button data-o="view" title="In 3D the camera turns around the middle of the view (P switches)">View</button><button data-o="selection" title="In 3D the camera turns around the selected object (P switches)">Selection</button></span></div></section>
+  <aside id="panel"></aside>
+</main>
+<div id="play" hidden>
+  <div id="cross"></div><div id="use"></div><div id="stats"></div><div id="todo"></div>
+  <div id="start"><div class="card">
+    <h2>Test map</h2>
+    <p>Click to walk around. Speeds, sizes and step height come from the game. Enemies walk their routes, but don't see or shoot you.</p>
+    <table>
+      <tr><td>W A S D</td><td>move</td></tr><tr><td>Shift</td><td>run</td></tr><tr><td>Ctrl</td><td>sprint (while running)</td></tr>
+      <tr><td>C</td><td>crouch</td></tr><tr><td>Q / E</td><td>lean</td></tr><tr><td>Space</td><td>open or close a door; hold it for objectives</td></tr><tr><td>Left click</td><td>shoot a hard drive</td></tr><tr><td>J</td><td>jump, if turned on below</td></tr>
+    </table>
+    <label><input type="checkbox" id="p-run"> Always run</label>
+    <label><input type="checkbox" id="p-jump"> Allow jumping (the real game has no jump)</label>
+    <div class="row"><button id="p-go" class="go">Start</button><button id="p-exit">Back to editor</button></div>
+  </div></div>
+</div>
+<dialog id="dlg"></dialog>
+<div id="toast"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

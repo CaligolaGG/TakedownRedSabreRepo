@@ -1,0 +1,5 @@
+0 1 open 127.0.0.1
+1 2 open 127.0.0.1
+22 1 getall TDPawn Location
+0.3 1 shot
+0.3 2 shot

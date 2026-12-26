@@ -1,0 +1,4 @@
+0 God | Invisible true
+0.5 shot
+0.2 KillAll TDEnemyPawn_Light
+3.5 shot

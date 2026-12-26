@@ -1,0 +1,11 @@
+0 God | Invisible true | getall TDPawn Health
+0.4 BugItGo 2160 60 150 0 0 0
+0.8 shot
+0.1 BugItGo 1150 -40 150 -2500 16384 0
+0.8 shot
+0.1 BugItGo 1700 1080 150 -4000 33500 0
+0.8 shot
+0.1 BugItGo 2250 60 95 0 0 0 | Walk
+0.6 StartUse
+2 shot
+4.6 shot

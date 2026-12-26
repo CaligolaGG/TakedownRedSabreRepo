@@ -1,0 +1,26 @@
+0 God | Invisible true
+0.4 BugItGo -400 60 170 -1000 49152 0
+0.8 shot
+0.1 BugItGo 200 60 170 -1000 49152 0
+0.8 shot
+0.1 BugItGo -600 -150 95 -4000 49152 0 | Walk
+0.6 StartUse
+5.5 shot
+0.1 EndUse | BugItGo -300 -170 95 0 49152 0 | Walk
+0.6 StartUse
+4.6 EndUse | BugItGo 0 -170 95 0 49152 0 | Walk
+0.6 StartUse
+6.6 EndUse | BugItGo 300 -130 95 -8600 49152 0 | Walk
+0.8 StartFire
+0.3 StopFire
+0.6 shot
+0.2 BugItGo 600 -170 95 -4000 49152 0 | Walk
+0.6 StartUse
+2.5 EndUse
+0.4 KillAll TDEnemyPawn_Light
+3.5 shot
+2.0 shot
+0.1 BugItGo 200 -100 95 0 8192 0 | Walk
+0.8 shot
+0.1 BugItGo 500 180 95 0 16384 0 | Walk
+3.0 shot

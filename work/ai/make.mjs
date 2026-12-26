@@ -1,0 +1,16 @@
+import * as G from '../../mapmaker/web/geometry.js'; import fs from 'fs';
+let id=1; const it=[]; const add=o=>it.push({id:id++,yaw:0,z:0,...o});
+const room=(x,y,w,d,z=0)=>add({type:'room',x,y,z,w,d,h:320,hasFloor:true,hasCeil:true,lamps:1,floor:'FloorTile',wall:'PanelConcrete',ceil:'CeilingPanel'});
+const door=(x,y,yaw,z=0)=>add({type:'door',x,y,yaw:(yaw+270)%360,z}); const open=(x,y,yaw,z=0)=>add({type:'opening',x,y,yaw:(yaw+270)%360,z,w:160,d:96,h:250});
+const enemy=(x,y,z=0,yaw=270)=>add({type:'enemy',x,y,z,yaw}); const stairs=(x,y,yaw=0)=>add({type:'stairs',x,y,yaw,w:528,d:144,h:352,mat:'WoodPlanks',cut:true});
+room(0,0,4608,384);
+room(-2048,448,512,512); door(-2048,184,90); enemy(-2048,560);
+room(-1152,448,512,512); door(-1152,184,270); enemy(-1152,560);
+room(-256,448,512,512); room(256,448,512,512); open(-256,184,90); door(-8,448,0); enemy(380,448,0,180);
+room(1152,576,1024,768); room(1152,576,1024,768,352); open(1000,184,90); stairs(1100,820); enemy(1000,400,352);
+room(-2048,-448,512,512); room(-2048,-960,512,512); door(-2048,-184,90); door(-2048,-712,270); enemy(-2048,-1060,0,90);
+room(1152,-576,1024,768); room(1152,-576,1024,768,352); room(1920,-576,512,768,352); open(1000,-184,90); stairs(1100,-820); door(1656,-400,180,352); enemy(2040,-560,352,180);
+for(let i=0;i<4;i++) add({type:'player',x:-700+i*90,y:0});
+const map={version:1,name:'AITest',enemies:{auto:false,light:6,medium:0,heavy:0},items:it};
+console.log(G.problems(map)); 
+fs.writeFileSync(new URL('../TDX_AITest.json',import.meta.url),JSON.stringify({...G.compile(map),counts:{light:6,medium:0,heavy:0,n:6},nolight:1}));

@@ -1,0 +1,197 @@
+# Takedown: Red Sabre - map maker guide
+
+Make your own co-op maps (Tango Hunt) in the browser, walk through them, and play them in the real game, alone or with friends.
+
+## Quick start
+
+New here? Run `setup.bat` once first, see `README.md`.
+
+1. Double-click `map-maker.bat`. The editor opens in your browser. Keep the black window open while you use it.
+2. Draw rooms, add doors, and place player and enemy spawns.
+3. Click **Test map** to walk through it in the browser.
+4. Click **Build for game**. This takes 2 to 3 minutes, longer with many objects. An Unreal Editor window opens and closes by itself: leave it alone. The game must be closed.
+5. Click **Play in the game**, or start `play-map.bat` later. Steam must be running.
+
+The map `Demo` is a finished example, with a bomb, a server and a hard drive as objectives: **Open** > `Demo`.
+
+## The screen
+
+- **Left:** what you can add, in the tabs Build, Objects, Spawns, Objectives and Map.
+- **Middle:** your map, as **Top 2D** or **3D**. **Storey** picks the floor you work on (1 to 4). **Snap** sets the grid.
+- **Right:** position, rotation, size and other settings of what you selected.
+
+**Save** keeps your map in `mapmaker\maps`. The version before the last save is kept as a `.bak` file. Map names have up to 14 letters and digits, and start with a letter.
+
+## Building
+
+| Tool | How |
+|---|---|
+| **Room** | Drag a rectangle. It comes with floor, walls, ceiling and light. |
+| **Wall** | Drag a line. Hold `Shift` for a slanted one. |
+| **Floor or platform** | Drag a rectangle. |
+| **Door** | Click on a wall. Pick one of 13 looks on the right: 10 hinged, 3 sliding. |
+| **Opening** | Doorway, window or hole in the floor. For a window, raise it and make it less tall. |
+| **Stairs** | Click. They go one storey up and cut the hole in the floor above. |
+| **Cover block** | Click, then resize it. |
+| **Light** | Extra light. Rooms already have their own. |
+
+Click a room, wall or block to change its surfaces on the right.
+
+**Objects** has 601 things from the maps Biolab, HQ and Killhouse. Search by name, or filter by group and source map. The doors, stairs and lamps in there are only decoration: use the tools above for working ones.
+
+### Doors
+
+- To change the look of existing doors, select one or several and pick another.
+- In the game, `Space` opens the hinged ones. Enemies open them too.
+- A map can have 25 hinged doors. Sliding doors don't count.
+
+**Sliding doors** (air lock, HQ glass, steel) open by themselves when a player or an enemy comes close (about one and a half door widths), and close when nobody is near. There is no key for them.
+
+- The blue mark beside the door shows where it slides into the wall. It needs a bit more than one door width of free wall there. The editor picks the side with enough room, `R` changes it.
+- An enemy that stands close to a sliding door keeps it open. Put the enemy further away if the door should be closed.
+
+## Players and enemies
+
+Both are in the **Spawns** tab. The arrow shows where they look.
+
+- **Players:** up to 6, one spawn each. Place at least 4 for a team of 4.
+- **Enemies:** one per spawn. Keep them at least one room away from the players, or they shoot at once.
+
+### How many enemies, and which armor
+
+In the **Map** tab, **Use all** puts an enemy on every spawn, with a mix of light, medium and heavy armor. Turn it off to set the numbers yourself.
+
+The game decides by chance who starts at which spawn, so you can't choose the armor of one certain enemy. With fewer enemies than spawns, some spawns stay empty.
+
+### Weapons
+
+Click an enemy and choose from **Weapon**: 23 weapons, or **Random**.
+
+- With several enemies selected, one choice arms them all.
+- Choose a weapon before placing enemies, and the next ones get it too.
+- **Random** leaves it to the game: mostly AKM, MP5 or AK-74, sometimes a shotgun or only a pistol.
+- All enemies have grenades. Those with a bigger weapon also carry a pistol.
+
+### Patrol routes
+
+Without a route, an enemy stands still until it sees or hears someone.
+
+1. Click the enemy, then **Draw a route**.
+2. Click where it should walk, point by point. Press `Esc` when done.
+3. For another floor, change **Storey** and go on clicking. The way over your stairs is added by itself.
+
+- The enemy walks there and back. With two or more points you can tick **In a loop**.
+- **Wait** is the pause at each stop, also at the foot and the top of stairs.
+- Drag or delete single points, or use **Remove route**.
+- Stairs from the Objects list are not recognized. Put one point at their foot and one at the top (not tested).
+
+## Objectives
+
+Like the missions of the game: bombs to disarm, servers to hack and more. They are in the **Objectives** tab. Click one, then click in the map. A map without objectives stays a normal Tango Hunt: kill all enemies.
+
+| Objective | What to do in the game |
+|---|---|
+| **Bomb** | Hold `Space` next to it, 5 seconds |
+| **Server** | Hold `Space` at its keyboard, 6 seconds. The screen turns red. |
+| **Hard drive** | Shoot it. One hit is enough, also from an enemy. |
+| **Control panel** | Hold `Space` at its keyboard, 4 seconds |
+| **Satellite terminal** | Hold `Space` at its keyboard, 4 seconds |
+| **Briefcase**, **Documents** | Hold `Space` for a second to take them |
+| **Hostage** | Hold `Space` for 2 seconds to free them. If a hostage dies, the mission fails. |
+| **Extraction zone** | At the end, everyone who is alive goes there. Only one per map. It doesn't have to be marked in the room: the game shows an arrow when it's time. |
+
+- Bombs, hard drives, briefcases and documents can stand on tables: point at the table when you place them.
+- Server, control panel and satellite terminal have a front. `R` turns them. Keep the front free.
+- On the right you can change the seconds, the person, the size of the zone, and hide the yellow arrow above an objective.
+
+At the bottom of the tab:
+
+- **The mission is won when** all objectives are done and all enemies are dead, or as soon as all objectives are done. With an extraction zone, going there is the last step.
+- **Time limit**: when the time is up, the mission fails. Empty means 60 minutes.
+
+The game's own end screen always says "Disarm all bombs", whatever the objectives were.
+
+**Test map** plays the objectives too: hold `Space`, shoot hard drives with the left mouse button. The top left corner shows what is left. Hostages can't die there, and there is no time limit.
+
+## Sky
+
+Choose it at the bottom of the **Map** tab. You see it through windows and openings, and in rooms without a ceiling (turn off **Ceiling** on the room). The 3D view and **Test map** show it as it looks in the game.
+
+| Sky | Used in the game by |
+|---|---|
+| Day, blue sky | Killhouse |
+| Day, big clouds | HQ |
+| Day, grey clouds | Cargo Ship, day version |
+| Storm clouds | Radar Base |
+| Night, moon | Biolab |
+| Night, blue clouds | Radar Base, night version |
+| Night, very dark | Cargo Ship; HQ, night version |
+| Morning, Evening | None of the game's maps. They came with the sky of Killhouse. |
+
+- **Sunlight** lets the sun or moon shine into the map, with shadows. The night skies give very little light, so add lamps outside.
+- The editor doesn't show the sunlight itself, only the sky. After a fresh setup the skies are simple drawings there; the game shows the real ones.
+- Without a sky, everything outside is black.
+
+## Moving and copying
+
+| Do this | Result |
+|---|---|
+| `Shift`+click, or drag a rectangle in the top view | Select several things |
+| `Ctrl`+`A` | Select everything on this storey |
+| `Ctrl`+`C`, `Ctrl`+`X`, `Ctrl`+`V` | Copy, cut, paste, also into another map |
+| `Ctrl`+`D` | Duplicate |
+| `Delete` | Remove |
+| `R`, `Shift`+`R` | Turn by 90 degrees; by 15 degrees |
+| Arrow keys | Move a little; with `Shift` very little |
+| `G`, `T`, `B` | Move, rotate, resize |
+| `F` | Zoom to the selection |
+| `H` | Go to the player spawn; again for the next one |
+| `P` | In 3D: turn the camera around the view or around the selection |
+| `Ctrl`+`Z`, `Ctrl`+`Y` | Undo, redo |
+| `Ctrl`+`S` | Save |
+
+A room takes everything in it along when you move, copy or delete it. Turn off **Take along** on the right to handle the room alone. Copied enemies keep their weapon and route. Player spawns in a copied room stay out, because a map needs only one set.
+
+Mouse: the wheel zooms. The right button moves the top view and turns the 3D view. The middle button moves the 3D view.
+
+Camera buttons, at the top right of the view:
+
+- **Go to player spawn** brings the camera to the player spawn and selects it. In 3D you look from behind and above, in the direction the player faces. Press it again for the next spawn.
+- **Turn around** (3D only) sets what the camera turns around with the right mouse button. **View** is the middle of the view, as usual. **Selection** is the middle of what you selected; with nothing selected it works like **View**. This is remembered in your browser.
+
+## Test map
+
+You walk with the game's own speeds, sizes and step height. `W A S D` moves, `Shift` runs, `Ctrl` sprints while running, `C` crouches, `Q` and `E` lean, `Space` opens hinged doors (sliding ones open by themselves), `Esc` pauses.
+
+It's a rough picture for enemies: they follow their routes in straight lines, even through walls and closed doors, and never react to you.
+
+## Build for game
+
+The **Map** tab lists problems. Red ones stop the build, the others are only advice. Click one to jump to it.
+
+The eye next to a check hides all checks of that type. They move to **Hidden checks** at the bottom of the list, where the eye brings them back. This is remembered in your browser and applies to all maps. A hidden red check still stops the build.
+
+After the build, a `NOTE` in the log names enemies that can't walk to the players, or to a point of their route. The map still works.
+
+**Every change needs a new build** before you see it in the game, and friends then need the new file.
+
+## Playing
+
+- **Alone:** `play-map.bat`
+- **With friends:** `play-with-friends.bat`, see `PLAY-OVER-INTERNET.md`
+
+Always play from these files, not from Steam: only our own copy of the game contains your maps.
+
+In the game, step away once if you start right in front of a door: it reacts only when you walk up to it.
+
+## If something goes wrong
+
+| Problem | Try this |
+|---|---|
+| The browser shows nothing | Is the black window still open? If not, start `map-maker.bat` again. |
+| "The game is running" | Close the game, then build again. |
+| The build fails | Your map is safe. Read the last lines in the log, then try once more. |
+| A new feature is missing in the editor | Reload the page. |
+| The game doesn't start | Start Steam first. |
+| The change isn't in the game | Click **Build for game** again. |
+| An enemy stands still although it has a route | It may have been alarmed, or can't reach a point: look for a `NOTE` in the build log. |

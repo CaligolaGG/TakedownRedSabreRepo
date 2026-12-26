@@ -1,0 +1,32 @@
+# Files of the game, or made from them. Each person gets them from their own Steam copy with setup.bat. Never add them here.
+/game/
+/editor/
+/server/
+/share/
+/mapmaker/web/assets/
+/mapmaker/web/assets.new/
+/mapmaker/web/skies/
+*.umap
+*.upk
+*.u
+
+# Written while building and testing. work\ai holds our own study and test tools, the rest of work\ is output.
+/mapmaker/built/
+/work/*
+!/work/ai/
+/work/ai/*
+!/work/ai/*.py
+!/work/ai/*.mjs
+!/work/ai/*.ps1
+!/work/ai/steps-*.txt
+!/work/ai/coop-*.txt
+*.log
+__pycache__/
+
+# Your own maps stay on your PC. To share one: git add -f mapmaker\maps\<name>.json
+/mapmaker/maps/*
+!/mapmaker/maps/Demo.json
+
+.vs/
+.vscode/
+.claude/settings.local.json

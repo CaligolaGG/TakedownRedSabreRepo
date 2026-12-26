@@ -1,0 +1,10 @@
+import * as G from '../../mapmaker/web/geometry.js';
+import fs from 'fs'; const f=new URL('../TDX_AITest.json',import.meta.url), d=JSON.parse(fs.readFileSync(f)); const en=d.items.filter(i=>i.type==='enemy'); let id=900;
+const route=(k,loop,wait,pts)=>{ Object.assign(en[k],{loop,wait}); for(const [x,y,z=0] of pts) d.items.push({id:id++,type:'point',of:en[k].id,x,y,z}); };
+route(0,false,2,[[-2048,0],[-1500,100]]);
+route(2,false,1,[[-256,480],[-256,0]]);
+route(3,false,2,[[800,350],[800,0]]);
+route(4,true,0,[[-1900,-450],[-1900,-50],[-2200,-50],[-2200,-450]]);
+route(5,false,1,[[1500,-400,352],[1450,-650,352],[780,-600],[800,-300]]);
+d.routes=G.routes(d.items); for(const r of d.routes) console.log(r.n,r.loop,r.lost,r.stops.map(p=>[p.x,p.y,p.z].map(Math.round).join(',')).join(' > '));
+fs.writeFileSync(f,JSON.stringify(d));
