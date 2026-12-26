@@ -1,0 +1,19 @@
+0 click 250 178
+0.5 shot
+0.3 move 0 -50
+0.5 shot
+0.3 tap 0 0
+0.6 shot
+0.3 move 0 60
+0.3 tap 0 0
+0.6 shot
+0.3 key Up
+0.2 key Up
+0.2 key Up
+0.2 key Up
+0.2 key Enter
+20 key F2
+0.4 move 300 200
+0.4 shot
+0.3 move 0 40
+0.4 shot

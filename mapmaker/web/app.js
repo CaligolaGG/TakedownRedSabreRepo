@@ -17,7 +17,7 @@ const store = { get: (k, d) => { try { return JSON.parse(localStorage['tdx.' + k
 let map, selected = null, nextId = 1, dirty = false;
 const past = [], future = [];
 const ui = { view: '2d', level: 0, tab: 'build', gizmo: 'move', tool: null, ceil: false, upper: true, snap: 32, text: '', group: '', from: '', carry: store.get('carry', true), door: 'Plywood', weapon: '', around: store.get('around', 'view') };
-const base = () => ui.level * G.STOREY;
+const base = () => G.levelBase(map, ui.level), cutAt = () => base() + 190;      // cutAt: how high the top view of one of the game's maps looks into it
 const item = id => map.items.find(i => i.id === id);
 const sel = () => item(selected);
 
@@ -89,7 +89,7 @@ const drawRoute = e => { setTool({ key: 'route', of: e.id, make: () => ({ type: 
 const titleOf = it => it.type === 'prop' ? lib.models.get(it.model)?.name || 'Missing object' : it.type === 'goal' ? G.GOALS[it.kind]?.name || 'Objective' : KINDS[it.type].label;
 
 function setMap(m) {
-  map = m; map.enemies ??= { auto: true, light: 5, medium: 2, heavy: 1 }; nextId = Math.max(0, ...map.items.map(i => i.id)) + 1;
+  map = m; levelList(); map.enemies ??= { auto: true, light: 5, medium: 2, heavy: 1 }; nextId = Math.max(0, ...map.items.map(i => i.id)) + 1;
   selected = null; extra.clear(); past.length = future.length = 0; $('name').value = map.name; setDirty(false); rebuild(); renderPanel(); renderMenu(); fit();
 }
 function setDirty(v) { dirty = v; $('saved').textContent = v ? 'Not saved' : 'Saved'; if (map) store.set('draft', v ? map : null); }
@@ -134,7 +134,12 @@ const content = new THREE.Group(), ghost = new THREE.Group(), outlines = new THR
 const gizmo = new TransformControls(top, canvas), handle = new THREE.Object3D(); scene.add(handle, gizmo.getHelper()); gizmo.setSize(.8);
 
 let queued = false;
-function draw() { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; if (!playing) renderer.render(scene, cam); }); } }
+function draw() { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; if (playing) return; renderer.render(scene, cam);
+  if (map?.stock && cam === top) {           // walls that are cut open show their inside: filled with one color they read like a floor plan
+    const hide = scene.children.filter(o => o !== content && o.visible); hide.forEach(o => { o.visible = false; }); const back = scene.background; scene.background = null; scene.overrideMaterial = cutM; renderer.autoClear = false;
+    renderer.render(scene, cam); scene.overrideMaterial = null; renderer.autoClear = true; scene.background = back; hide.forEach(o => { o.visible = true; });
+  } }); } }
+const cutM = new THREE.MeshBasicMaterial({ color: 0xd9c08a, side: THREE.BackSide });
 function resize() {
   const w = $('stage').clientWidth, hh = $('stage').clientHeight; if (!w || !hh || playing) return;
   renderer.setSize(w, hh); persp.aspect = w / hh; persp.updateProjectionMatrix();
@@ -142,6 +147,7 @@ function resize() {
 }
 new ResizeObserver(resize).observe($('stage'));
 
+let soon = 0; const later = () => { if (!soon) soon = setTimeout(() => { soon = 0; if (map.stock) visibility(); mark(); draw(); }, 60); };      // models arrive one by one
 const groups = new Map(), props = new Map();
 function rebuild() {
   const boxes = G.solids(map.items);
@@ -156,7 +162,7 @@ function rebuild() {
       seen.add(it.id); let p = props.get(it.id);
       if (!p || p.userData.model !== it.model) {
         p = new THREE.Group(); p.userData.model = it.model; p.matrixAutoUpdate = false; props.set(it.id, p);
-        S.model(it.model).then(m => { if (m) p.add(new THREE.Mesh(m.g, m.mats)); mark(); draw(); });
+        const own = it.mats && { mats: it.mats }; S.model(it.model).then(m => { if (m) p.add(new THREE.Mesh(m.g, own ? S.matsOf(own, m) : m.mats)); later(); });
       }
       p.matrix.copy(S.matrix(it)); p.matrixWorldNeedsUpdate = true; g.add(p);
     } else if (it.type === 'door' || it.type === 'player' || it.type === 'enemy') {
@@ -221,10 +227,13 @@ const plainBack = new THREE.Color(0x17191c);
 function background() { scene.background = ui.view !== '2d' && G.SKIES[map?.sky] ? S.sky(map.sky, draw) : plainBack; grid.visible = scene.background === plainBack; draw(); }
 function setSky(k) { if (k) map.sky = k; else delete map.sky; setDirty(true); background(); renderMenu(); }
 function visibility() {                      // the top view shows one storey, without ceilings
-  const flat = ui.view === '2d', lo = base() - 200, hi = base() + G.STOREY - 40;
+  const flat = ui.view === '2d', lo = base() - 200, hi = map.stock ? cutAt() : base() + G.STOREY - 40;
+  // The game's maps have no separate ceilings: the top view is cut open at breast height, and so is the 3D view without the upper storeys.
+  top.near = map.stock ? top.position.y - cutAt() : -1; top.far = map.stock ? top.position.y - lo + 100 : 40000; top.updateProjectionMatrix();
+  renderer.clippingPlanes = map.stock && !flat && !ui.upper ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), cutAt() + 60)] : [];
   const shown = z => z < hi && z > lo || !flat && (ui.upper || z <= lo);
   for (const it of map.items) {
-    const g = groups.get(it.id); g.visible = shown(it.z);
+    const g = groups.get(it.id); g.visible = map.stock && it.type === 'prop' ? (([a, b]) => a < hi + (flat ? 0 : 60) && (b > lo + 150 || !flat) || !flat && ui.upper)(tall(it)) : shown(it.z);
     for (const c of g.children) {
       if (c.userData.role === 'ceil') c.visible = !flat && ui.ceil;
       if (c.userData.role === 'wall') c.visible = !flat || c.position.y - c.geometry.boundingBox.max.y < base() + 150;    // no lintels from above, so doorways show
@@ -233,6 +242,24 @@ function visibility() {                      // the top view shows one storey, w
   background();
   for (const l of routeLines.children) { const e = item(l.userData.id); l.visible = !flat ? groups.get(e.id).visible : [e, ...route(e)].some(q => shown(q.z)); }
   grid.position.y = base() - (flat ? G.T + 1 : .5); draw();
+}
+const box8 = new THREE.Box3(), talls = new WeakMap();
+function tall(it) {                            // from what height to what height an object reaches
+  const k = [it.x, it.y, it.z, it.yaw, it.pitch, it.roll, it.sx, it.sy, it.sz].join(), was = talls.get(it); if (was?.k === k) return was;
+  const m = lib.models.get(it.model); if (!m) return [it.z, it.z]; const [w, d, hh] = S.dims(m); box8.set(new THREE.Vector3(-w / 2, 0, -d / 2), new THREE.Vector3(w / 2, hh, d / 2)).applyMatrix4(S.matrix(it));
+  const r = Object.assign([box8.min.y, box8.max.y], { k, box: box8.clone() }); talls.set(it, r); return r;
+}
+// The floor that models make under a spot: its height, null if there is none, undefined while the models are still loading.
+const solidsOf = new Map(), downRay = new THREE.Raycaster();
+function groundOf(q) {
+  if (!map.stock && !map.items.some(i => i.type === 'prop')) return null; let wait = false, best = null; const p = V(q.x, q.y, q.z + 50);
+  for (const it of map.items) {
+    if (it.type !== 'prop' || it.thru) continue; const { box } = tall(it); if (!box || p.x < box.min.x || p.x > box.max.x || p.z < box.min.z || p.z > box.max.z || box.min.y > p.y || box.max.y < q.z - 40) continue;
+    if (!solidsOf.has(it.model)) { solidsOf.set(it.model, undefined); S.model(it.model).then(m => { let o = null; if (m?.solid) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(m.solid.pos, 3)); g.setIndex(new THREE.BufferAttribute(m.solid.idx, 1)); o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); o.matrixAutoUpdate = false; } solidsOf.set(it.model, o); }); }
+    const o = solidsOf.get(it.model); if (o === undefined) { wait = true; continue; } if (!o) continue;
+    o.matrixWorld.copy(S.matrix(it)); downRay.set(p, new THREE.Vector3(0, -1, 0)); downRay.far = 90; const hit = downRay.intersectObject(o, false)[0]; if (hit) best = Math.max(best ?? -1e9, hit.point.y);
+  }
+  return best ?? (wait ? undefined : null);
 }
 function mark() {
   const it = sel(); outlines.children.forEach(o => { o.geometry.dispose(); o.material.dispose(); }); outlines.clear();
@@ -282,11 +309,11 @@ gizmo.addEventListener('objectChange', () => {
 
 // ---------- mouse ----------
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
-function aim(e) { const r = canvas.getBoundingClientRect(); mouse.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); ray.setFromCamera(mouse, cam); }
+function aim(e) { const r = canvas.getBoundingClientRect(); mouse.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); ray.setFromCamera(mouse, cam); ray.near = map.stock && cam === top ? top.near : 0; }
 function ground(z) { const p = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -z), new THREE.Vector3()); return p && { x: p.x, y: p.z }; }
 function pick() {
   content.updateMatrixWorld(); const hits = ray.intersectObjects(content.children, true);
-  for (const hit of hits) { let o = hit.object, ok = true; for (let p = o; p; p = p.parent) { if (!p.visible) ok = false; if (p.userData.id) o = p; } if (!ok || !o.userData.id) continue;
+  for (const hit of hits) { let o = hit.object, ok = true; for (let p = o; p; p = p.parent) { if (!p.visible) ok = false; if (p.userData.id) o = p; } if (!ok || !o.userData.id || renderer.clippingPlanes.length && hit.point.y > cutAt() + 60) continue;
     let id = o.userData.id;
     if (['room', 'floor'].includes(item(id)?.type)) {       // a click in the gap of a hollow object still means that object
       let best = Infinity; const b = new THREE.Box3(), p = hit.point;
@@ -316,7 +343,7 @@ function restZ(p, it) {                      // things land on what is under the
   if (m && (m.group === 'Lights' || /ceil|clg|sprinkler/i.test(m.id)) && S.dims(m)[2] < 130) return base() + G.HEIGHT - Math.round(S.dims(m)[2]);
   const hit = pick(); return hit && hit.point.y >= base() - 1 && hit.point.y < base() + 200 ? Math.round(hit.point.y) : base();
 }
-const solidSize = it => { const m = lib.models.get(it.model); return m && m.solid !== 'none' ? S.dims(m).map((v, k) => v * it['s' + 'xyz'[k]]) : null; };
+const solidSize = it => { const m = lib.models.get(it.model); if (m && map.stock && Math.max(...S.dims(m).slice(0, 2)) > 200) return null; return m && m.solid !== 'none' ? S.dims(m).map((v, k) => v * it['s' + 'xyz'[k]]) : null; };
 let placeYaw = 0, tool = null;               // tool: {make, draw}
 function setTool(t) {
   if (!t && tool?.of && item(tool.of)) selected = tool.of;      // done with a route: back to its enemy
@@ -332,7 +359,7 @@ function candidate(e) {
   const it = { ...tool.make(), x: snapV(p.x), y: snapV(p.y), z: 0 };
   if (it.type === 'prop' || it.type === 'goal' && !G.GOALS[it.kind].floor) { const s = Math.min(ui.snap, 16); it.x = Math.round(p.x / s) * s; it.y = Math.round(p.y / s) * s; }
   it.z = restZ(p, it) + (it.dz || 0); delete it.dz; if ('yaw' in it) it.yaw = (it.yaw + placeYaw) % 360;
-  if (it.type === 'door' || it.type === 'opening') { const w = wallSpot(p.x, p.y, it.z); if (w) roomy(Object.assign(it, w)); else if (it.type === 'door') return null; }
+  if (it.type === 'door' || it.type === 'opening') { const w = wallSpot(p.x, p.y, it.z); if (w) roomy(Object.assign(it, w)); else if (it.type === 'door' && !map.stock) return null; }
   return it;
 }
 function groupAt(e) {                         // where the copied group would land
@@ -405,7 +432,7 @@ canvas.addEventListener('pointermove', e => {
     if (dragging.list.length > 1) { shift(dragging.list.map(i => Object.assign(item(i.id), i)), p.x - dragging.p.x, p.y - dragging.p.y); rebuild(); renderPanel(); return; }
     const s = it.type === 'prop' ? Math.min(ui.snap, 16) : ui.snap, x = Math.round((p.x + dragging.dx) / s) * s, y = Math.round((p.y + dragging.dy) / s) * s;
     const w = (it.type === 'door' || it.type === 'opening') && wallSpot(p.x, p.y, it.z);
-    if (it.type === 'door' && !w) return;
+    if (it.type === 'door' && !w && !map.stock) return;
     roomy(Object.assign(it, w || { x, y })); rebuild(); renderPanel(); return;
   }
   lastMove = e; followMouse();
@@ -443,7 +470,7 @@ addEventListener('keydown', e => {
   else if (e.ctrlKey && k === 'c') { if (it && !getSelection().toString()) { e.preventDefault(); copy(); } }
   else if (e.ctrlKey && k === 'x') { if (it) { e.preventDefault(); copy(); remove(); } }
   else if (e.ctrlKey && k === 'v') { e.preventDefault(); paste(); }
-  else if (e.ctrlKey && k === 'a') { e.preventDefault(); setTool(null); choose(map.items.filter(i => Math.round(i.z / G.STOREY - .3) === ui.level).map(i => i.id)); }
+  else if (e.ctrlKey && k === 'a') { e.preventDefault(); setTool(null); choose(map.items.filter(i => G.levelOf(map, i.z) === ui.level).map(i => i.id)); }
   else if (e.ctrlKey) return;
   else if (k === 'escape') tool ? setTool(null) : select(null);
   else if (k === 'delete' || k === 'backspace') remove();
@@ -472,7 +499,7 @@ function duplicate() {
 }
 function span(l) { const v = l.flatMap(i => { const [a, b] = G.rot(i.w / 2, i.d / 2, i.yaw || 0), [c, d] = G.rot(i.w / 2, -i.d / 2, i.yaw || 0), r = Math.max(Math.abs(a), Math.abs(c)); return [i.x - r, i.x + r]; }); return Math.round(Math.max(...v) - Math.min(...v)); }
 function copy() {                              // kept in the browser, so it also works from one map to another
-  const l = copyable(), it = sel(); if (!it) return; if (!l.length) return noCopy(); const c = { x: snapV(it.x), y: snapV(it.y), z: Math.max(0, Math.round(it.z / G.STOREY - .3)) * G.STOREY };
+  const l = copyable(), it = sel(); if (!it) return; if (!l.length) return noCopy(); const c = { x: snapV(it.x), y: snapV(it.y), z: G.levelBase(map, G.levelOf(map, it.z)) };
   store.set('clip', l.map(({ id, ...i }) => ({ ...i, was: id, x: tidy(i.x - c.x), y: tidy(i.y - c.y), z: i.z - c.z }))); toast(`Copied ${l.length > 1 ? l.length + ' things' : titleOf(it).toLowerCase()}. Ctrl+V places the copy.`);
 }
 function paste() {
@@ -497,7 +524,7 @@ function fit(...list) {
 function toSpawn() {                           // a second press, with the camera still there, goes to the next spawn
   const l = map.items.filter(i => i.type === 'player'); if (!l.length) { ui.tab = 'spawns'; renderMenu(); return toast('There is no player spawn yet. Place one first.'); }
   const at = (ui.view === '2d' ? oTop : oPersp).target, it = l[(l.findIndex(i => i.id === selected && Math.hypot(i.x - at.x, i.y - at.z) < 1) + 1) % l.length];
-  setLevel(Math.max(0, Math.round(it.z / G.STOREY))); select(it.id);
+  setLevel(G.levelOf(map, it.z, 0)); select(it.id);
   top.position.set(it.x, 20000, it.y); oTop.target.set(it.x, 0, it.y); top.zoom = clamp(top.zoom, .6, 3); top.updateProjectionMatrix();
   // From behind and above, looking where the player looks; steeper if a wall is in between, closer if everything is blocked.
   const c = V(it.x, it.y, it.z + 90), feet = V(it.x, it.y, it.z + 15), far = 650, yaw = it.yaw * Math.PI / 180; let best = null; content.updateMatrixWorld(true);
@@ -540,7 +567,7 @@ function renderMenu() {
     m.append(h('div', { className: 'filters' },
       h('input', { type: 'search', placeholder: 'Search: desk, chair, crate…', value: ui.text, oninput: e => { ui.text = e.target.value; fill(); } }),
       h('select', { onchange: e => { ui.group = e.target.value; fill(); }, 'aria-label': 'Group' }, h('option', { value: '', textContent: 'All groups' }), ...names.map(x => h('option', { value: x, textContent: x, selected: x === ui.group }))),
-      h('select', { onchange: e => { ui.from = e.target.value; fill(); }, 'aria-label': 'Source map' }, h('option', { value: '', textContent: 'From all three maps' }), ...['Biolab', 'HQ', 'Killhouse'].map(x => h('option', { value: x, textContent: x, selected: x === ui.from }))), n), g);
+      h('select', { onchange: e => { ui.from = e.target.value; fill(); }, 'aria-label': 'Source map' }, h('option', { value: '', textContent: 'From all maps' }), ...[...new Set(lib.list.flatMap(x => x.maps))].sort().map(x => h('option', { value: x, textContent: x, selected: x === ui.from }))), n), g);
     fill();
   }
 }
@@ -575,7 +602,7 @@ const hiddenChecks = new Set(store.get('hiddenChecks', []));
 function checkRow(p) {
   const type = checkType(p), off = hiddenChecks.has(type), label = off ? 'Show all checks of this type again' : 'Hide all checks of this type';
   const eye = h('button', { className: 'eye', title: label, 'aria-label': label, onclick: () => { if (off) hiddenChecks.delete(type); else hiddenChecks.add(type); store.set('hiddenChecks', [...hiddenChecks]); renderMenu(); } }); eye.append(icon(off ? 'eyeOff' : 'eye'));
-  return h('div', { className: 'check' }, h('button', { className: 'issue' + (p.stop ? ' stop' : ''), textContent: p.text, onclick: () => { if (p.id) { const it = item(p.id); setLevel(Math.max(0, Math.round(it.z / G.STOREY))); select(p.id); fit(it); } } }), eye);
+  return h('div', { className: 'check' }, h('button', { className: 'issue' + (p.stop ? ' stop' : ''), textContent: p.text, onclick: () => { if (p.id) { const it = item(p.id); setLevel(G.levelOf(map, it.z, 0)); select(p.id); fit(it); } } }), eye);
 }
 function checkList(list) {
   const off = list.filter(p => hiddenChecks.has(checkType(p))), on = list.filter(p => !off.includes(p)), stops = off.filter(p => p.stop).length;
@@ -594,12 +621,13 @@ function renderGoals(m) {
 }
 function renderMapTab(m) {
   const c = enemyCounts(), e = map.enemies, num = k => h('input', { type: 'number', min: 0, max: 60, value: c[k], disabled: e.auto, onchange: x => { e[k] = clamp(+x.target.value | 0, 0, 60); setDirty(true); renderMenu(); } });
-  const list = G.problems(map, solidSize); if (!e.auto && c.light + c.medium + c.heavy > c.n) list.push({ text: `${c.light + c.medium + c.heavy} enemies but only ${c.n} enemy spawns.`, stop: true }); if (!e.auto && c.light + c.medium + c.heavy < 1) list.push({ text: 'Set at least one enemy.', stop: true });
+  const list = G.problems(map, solidSize, groundOf); if (!e.auto && c.light + c.medium + c.heavy > c.n) list.push({ text: `${c.light + c.medium + c.heavy} enemies but only ${c.n} enemy spawns.`, stop: true }); if (!e.auto && c.light + c.medium + c.heavy < 1) list.push({ text: 'Set at least one enemy.', stop: true });
   if (!e.auto && c.light + c.medium + c.heavy < c.n && map.items.some(i => i.type === 'point')) list.push({ text: 'Fewer enemies than spawns: the game picks the spawns by chance, so some routes may stay empty.' });
   m.append(h('h3', { textContent: 'Enemies' }), h('p', { className: 'dim', textContent: `${c.n} enemy spawns placed.` }),
     h('label', { className: 'f' }, h('span', { textContent: 'Use all', className: 'dim' }), h('input', { type: 'checkbox', checked: e.auto, onchange: x => { if (!x.target.checked) Object.assign(e, { light: c.light, medium: c.medium, heavy: c.heavy }); e.auto = x.target.checked; setDirty(true); renderMenu(); } })),
     field('Light', num('light')), field('Medium', num('medium')), field('Heavy', num('heavy')),
-    ...checkList(list), h('h4', { textContent: 'Sky' }), h('p', { className: 'dim', textContent: 'Seen through windows and openings, and in rooms without a ceiling. Switch to 3D to see it here.' }),
+    ...checkList(list), h('h4', { textContent: 'Light in the game' }), h('label', { className: 'f' }, h('span', { textContent: 'Fast lighting', className: 'dim' }), h('input', { type: 'checkbox', checked: !!map.fastLight, onchange: x => { if (x.target.checked) map.fastLight = true; else delete map.fastLight; setDirty(true); } })),
+    h('p', { className: 'dim', textContent: map.stock ? 'Shadows are rougher, but the build is many times faster. Without it, a map as big as this one can take hours.' : 'Shadows are rougher, but the build is faster. Good for trying things out.' }), h('h4', { textContent: 'Sky' }), h('p', { className: 'dim', textContent: 'Seen through windows and openings, and in rooms without a ceiling. Switch to 3D to see it here.' }),
     h('label', { className: 'f' }, h('span', { textContent: 'Sunlight', className: 'dim' }), h('input', { type: 'checkbox', checked: !!map.sky && map.sun !== false, disabled: !map.sky, title: 'Sun or moon shining into the map, to match the sky', onchange: x => { if (x.target.checked) delete map.sun; else map.sun = false; setDirty(true); } })),
     h('div', { className: 'grid' }, ...[[null, { name: 'None (black)' }], ...Object.entries(G.SKIES)].map(([k, s]) => h('button', { className: 'thumb' + ((map.sky || null) === k ? ' on' : ''), title: s.from ? `${s.name}. In the game: ${s.from}` : s.name + (k ? ". Not used in the game's own maps" : ''), onclick: () => setSky(k) },
       k ? h('img', { src: `skies/${k}-s.webp`, alt: '', draggable: false }) : h('div', { className: 'nosky' }), h('span', { textContent: s.name })))));
@@ -642,7 +670,7 @@ function renderPanel() {
   }
   const num = (label, k, o = {}) => field(label, h('input', { type: 'number', step: o.step || 8, value: Math.round((it[k] ?? 0) * 100) / 100, onchange: e => { const v = parseFloat(e.target.value); if (!Number.isFinite(v)) return renderPanel(); edit(() => { const now = clamp(v, o.min ?? -9000, o.max ?? 9000), l = together(); if (l.length > 1 && 'xyz'.includes(k)) { const d = now - it[k]; for (const i of l) i[k] = tidy(i[k] + d); } else if (l.length > 1 && k === 'yaw') turn(l, now - it.yaw, it); else it[k] = now; }); } }));
   const check = (label, k) => field(label, h('input', { type: 'checkbox', checked: !!it[k], onchange: e => edit(() => { it[k] = e.target.checked; }) }));
-  const mats = (label, k) => [h('h4', { textContent: `${label}: ${nice(it[k])}` }), h('div', { className: 'swatches' }, ...Object.entries(lib.surfaces).map(([key, s]) => { const b = h('button', { title: nice(key), className: it[k] === key ? 'on' : '', onclick: () => edit(() => { it[k] = key; }) }); b.setAttribute('aria-label', nice(key)); b.style.backgroundImage = `url(assets/t/${s.tex})`; if (s.grey) b.style.filter = `grayscale(${s.grey})`; return b; }))];
+  const mats = (label, k) => [h('h4', { textContent: `${label}: ${nice(it[k])}` }), h('div', { className: 'swatches' }, ...Object.entries(lib.surfaces).filter(([key]) => key !== 'Invisible' || it.type === 'block').map(([key, s]) => { const b = h('button', { title: nice(key), className: it[k] === key ? 'on' : '', onclick: () => edit(() => { it[k] = key; }) }); b.setAttribute('aria-label', nice(key)); if (s.tex) b.style.backgroundImage = `url(assets/t/${s.tex})`; else b.textContent = 'none'; if (s.grey) b.style.filter = `grayscale(${s.grey})`; return b; }))];
   p.append(h('h3', { textContent: titleOf(it) }), h('h4', { textContent: 'Position' }), num('X', 'x'), num('Y', 'y'), num('Height', 'z'));
   if (it.type !== 'light' && it.type !== 'point') { p.append(h('h4', { textContent: 'Rotation' }), num(it.type === 'prop' ? 'Turn' : 'Degrees', 'yaw', { step: 15 })); if (it.type === 'prop') p.append(num('Tilt', 'pitch', { step: 15 }), num('Roll', 'roll', { step: 15 })); }
   if (it.type === 'prop') {
@@ -660,7 +688,7 @@ function renderPanel() {
     if (it.kind === 'Extract') p.append(num('Radius', 'r', { step: 16, min: 80, max: 1000 }));
     p.append(field('Show an arrow', h('input', { type: 'checkbox', checked: it.arrow !== false, title: 'The game shows an arrow above it until it is done', onchange: e => edit(() => { if (e.target.checked) delete it.arrow; else it.arrow = false; }) })));
   }
-  if (it.type === 'light') p.append(h('h4', { textContent: 'Light' }), num('Radius', 'radius', { step: 50, min: 50, max: 4000 }), num('Strength', 'bright', { step: .1, min: .05, max: 10 }), field('Color', h('input', { type: 'color', value: it.color, onchange: e => edit(() => { it.color = e.target.value; }) })));
+  if (it.type === 'light') p.append(h('h4', { textContent: 'Light' }), num('Radius', 'radius', { step: 50, min: 50, max: 4000 }), num('Strength', 'bright', { step: .1, min: .05, max: 50 }), ...(it.spot ? [num('Cone', 'spot', { step: 5, min: 5, max: 89 }), num('Direction', 'yaw', { step: 15 }), num('Tilt', 'pitch', { step: 15 })] : []), field('Color', h('input', { type: 'color', value: it.color, onchange: e => edit(() => { it.color = e.target.value; }) })));
   if (resizable(it) && it.type !== 'prop') { p.append(h('h4', { textContent: 'Size' }), num(it.type === 'stairs' || it.type === 'wall' ? 'Length' : 'Width', 'w', { min: 8 }), num(it.type === 'wall' ? 'Thickness' : it.type === 'stairs' ? 'Width' : 'Depth', 'd', { min: 8 })); if (it.type !== 'floor') p.append(num('Tall', 'h', { min: 8, max: 3000 })); }
   if (it.type === 'enemy') {
     p.append(h('h4', { textContent: 'Weapon' }), weaponPicker([it.weapon || ''], k => setWeapons([it], k)));
@@ -695,10 +723,10 @@ async function api(path, body) {
   let r; try { r = await fetch('/api/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); } catch { throw new Error('The map maker window was closed. Start map-maker.bat again; your work is kept here.'); }
   const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Something went wrong.'); return d;
 }
-const validName = n => /^[A-Za-z][A-Za-z0-9]{0,13}$/.test(n);
+const validName = n => /^[A-Za-z][A-Za-z0-9_]{0,13}$/.test(n);
 let savedAs = null;
 async function save() {
-  const n = $('name').value.trim(); if (!validName(n)) { toast('Use letters and digits for the name, starting with a letter.'); $('name').focus(); return false; }
+  const n = $('name').value.trim(); if (!validName(n)) { toast('Use letters, digits and _ for the name, starting with a letter.'); $('name').focus(); return false; }
   try {
     if (n !== savedAs && (await api('maps')).some(x => x.toLowerCase() === n.toLowerCase()) && !await ask(`Replace the saved map "${n}"?`, 'Replace')) return false;
     map.name = n; await api('maps/' + n, map); savedAs = n; setDirty(false); store.set('last', n); toast(`Saved "${n}"`); return true;
@@ -711,11 +739,24 @@ async function load(n) { setMap(await api('maps/' + n)); savedAs = n; store.set(
 
 $('save').onclick = save;
 $('new').onclick = async () => { if (await leave()) { savedAs = null; setMap(starter()); setTool(null); } };
-$('open').onclick = async () => { if (!await leave()) return; try { const l = await api('maps'); const d = dialog(h('h3', { textContent: 'Open a map' }), l.length ? h('div', { className: 'files' }, ...l.map(n => h('button', { textContent: n, onclick: () => { d.close(); load(n).catch(e => toast(e.message)); } }))) : h('p', { textContent: 'No saved maps yet.' }), h('div', { className: 'row' }, h('button', { textContent: 'Cancel', onclick: () => d.close() }))); } catch (e) { toast(e.message); } };
+$('open').onclick = async () => {
+  if (!await leave()) return;
+  try {
+    const l = await api('maps'), own = await fetch('stock/index.json').then(r => r.ok ? r.json() : []).catch(() => []);
+    const d = dialog(h('h3', { textContent: 'Open a map' }), h('h4', { textContent: 'Your maps' }), l.length ? h('div', { className: 'files' }, ...l.map(n => h('button', { textContent: n, onclick: () => { d.close(); load(n).catch(e => toast(e.message)); } }))) : h('p', { textContent: 'No saved maps yet.' }),
+      ...(own.length ? [h('h4', { textContent: "The game's maps, to change" }), h('div', { className: 'files' }, ...own.map(s => h('button', { textContent: s.title, title: `${s.prop} objects, ${s.door} doors, ${s.enemy} enemy spawns`, onclick: () => { d.close(); stock(s).catch(e => toast(e.message)); } }))), h('p', { className: 'dim', textContent: 'You get your own copy. The map in the game stays as it is.' })] : []),
+      h('div', { className: 'row' }, h('button', { textContent: 'Cancel', onclick: () => d.close() })));
+  } catch (e) { toast(e.message); }
+};
+async function stock(s) {                     // a copy of one of the game's own maps, under a new name
+  toast(`Loading ${s.title}\u2026`); const m = await fetch(`stock/${s.name}.json`).then(r => { if (!r.ok) throw new Error('This map is missing. Start map-maker.bat again.'); return r.json(); }), taken = (await api('maps')).map(x => x.toLowerCase());
+  let n = 'My' + s.name; for (let i = 2; taken.includes(n.toLowerCase()); i++) n = 'My' + s.name + i;
+  savedAs = null; ui.level = 0; setTool(null); setMap({ ...m, name: n }); setDirty(true); toast('Loading the objects\u2026'); await Promise.all([...new Set(m.items.filter(i => i.type === 'prop').map(i => i.model))].map(S.model)); await new Promise(r => setTimeout(r, 150)); fit(); toast(`${s.title}: ${s.prop} objects. Save keeps it as your map "${n}".`);
+}
 $('undo').onclick = () => step(past, future); $('redo').onclick = () => step(future, past);
 $('name').oninput = () => setDirty(true); $('snap').value = ui.snap; $('snap').onchange = e => { ui.snap = +e.target.value; }; $('upper').checked = ui.upper; $('upper').onchange = e => { ui.upper = e.target.checked; visibility(); }; $('ceil').onchange = e => { ui.ceil = e.target.checked; visibility(); };
 function setLevel(n) { ui.level = n; $('level').value = n; visibility(); hint(); }
-$('level').append(...[0, 1, 2, 3].map(n => h('option', { value: n, textContent: n + 1 }))); $('level').onchange = e => { setLevel(+e.target.value); };
+function levelList() { const n = map.levels?.length || 4; ui.level = Math.min(ui.level, n - 1); $('level').replaceChildren(...Array.from({ length: n }, (_, i) => h('option', { value: i, textContent: i + 1 }))); $('level').value = ui.level; } $('level').onchange = e => { setLevel(+e.target.value); };
 document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => setView(b.dataset.v));
 document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => setGizmo(b.dataset.g));
 $('spawn').onclick = toSpawn; document.querySelectorAll('[data-o]').forEach(b => b.onclick = () => setAround(b.dataset.o));
@@ -725,7 +766,7 @@ $('build').onclick = async () => {
   const issues = renderMapTab(document.createElement('div')).filter(i => i.stop);
   if (issues.length) { ui.tab = 'map'; ui.hiddenOpen ||= issues.some(p => hiddenChecks.has(checkType(p))); renderMenu(); return toast('Fix the red items in the list first.'); }
   if (!await save()) return;
-  const log = h('pre'), title = h('h3', { textContent: `Building "${map.name}"` }), info = h('p', { className: 'dim', textContent: 'This takes 2 to 3 minutes, longer for big maps with many objects. An Unreal Editor window opens and closes by itself: leave it alone. You can keep editing meanwhile.' }), row = h('div', { className: 'row' }), n = map.name;
+  const log = h('pre'), title = h('h3', { textContent: `Building "${map.name}"` }), info = h('p', { className: 'dim', textContent: 'This takes 2 to 3 minutes, much longer for a copy of a game map. An Unreal Editor window opens and closes by itself: leave it alone. You can keep editing meanwhile.' }), row = h('div', { className: 'row' }), n = map.name;
   const d = dialog(title, info, log, row); row.append(h('button', { textContent: 'Hide', onclick: () => d.close() }));
   try { await api('build/' + n, { ...G.compile(map), counts: enemyCounts() }); } catch (e) { info.textContent = e.message; }
   $('build').disabled = true;
@@ -733,13 +774,13 @@ $('build').onclick = async () => {
     let b; try { b = await api('build'); } catch (e) { info.textContent = e.message; $('build').disabled = false; return; }
     log.textContent = b.log.map(friendly).filter(Boolean).join('\n'); log.scrollTop = 1e6; if (b.running) return setTimeout(tick, 1000);
     $('build').disabled = false; title.textContent = b.ok ? `"${b.map}" is ready` : 'The build failed';
-    info.textContent = b.ok ? 'Play it alone now, or later with play-map.bat. With friends: play-with-friends.bat. They need the new map file after every build. Steam must be running.' : 'Your map is safe. The last lines below say what went wrong.';
+    info.textContent = b.ok ? 'Play it now, or later with play.bat, alone or with friends. Friends need the new file share\\TDX_Maps.zip after every build.' : 'Your map is safe. The last lines below say what went wrong.';
     row.replaceChildren(...(b.ok ? [h('button', { className: 'go', textContent: 'Play in the game', onclick: () => api('play/' + b.map, {}).then(() => toast('Starting the game…'), e => toast(e.message)) })] : []), h('button', { textContent: 'Close', onclick: () => d.close() }));
     if (!d.open) toast(title.textContent);
   };
   tick();
 };
-const STEPS = [[/^sent: MAP IMPORTADD/, 'Placed everything in the Unreal editor'], [/^sent: MAP REBUILD/, 'Built walls and floors'], [/^sent: BUILDPATHS/, 'Worked out where enemies can walk'], [/^sent: BUILDLIGHTING/, 'Calculating light and shadows. This is the longest step.'], [/^sent: still/, null], [/^sent: @SAVEAS/, 'Saved'], [/^(sent: @CLICK|sent: @MENU|SAVED|checked:|closed drops:)/, ''], [/^walkways:/, null, 'Checked the walkways: '], [/^patrols:/, null, 'Enemies with a route: '], [/^weapons:/, null, 'Enemies with a chosen weapon: '], [/^cooked for PCServer/, 'Packed the server version'], [/^cooked for PC$/, 'Packed the game version'], [/^installed .*_(Doors|Spawn)/, ''], [/^installed/, 'Copied into the game'], [/^READY/, 'Done']];
+const STEPS = [[/^sent: MAP IMPORTADD.*-part[1-9]/, ''], [/^sent: MAP IMPORTADD/, 'Placed everything in the Unreal editor'], [/^sent: MAP REBUILD/, 'Built walls and floors'], [/^sent: BUILDPATHS/, 'Worked out where enemies can walk'], [/^sent: BUILDLIGHTING/, 'Calculating light and shadows. This is the longest step.'], [/^sent: still/, null], [/^sent: @SAVEAS/, 'Saved'], [/^(sent: @CLICK|sent: @MENU|SAVED|checked:|closed drops:)/, ''], [/^walkways:/, null, 'Checked the walkways: '], [/^patrols:/, null, 'Enemies with a route: '], [/^weapons:/, null, 'Enemies with a chosen weapon: '], [/^cooked for PCServer/, 'Packed the server version'], [/^cooked for PC$/, 'Packed the game version'], [/^installed .*_(Doors|Spawn)/, ''], [/^installed/, 'Copied into the game'], [/^READY/, 'Done']];
 const friendly = l => { const s = STEPS.find(([r]) => r.test(l)); return !s ? l : s[2] ? s[2] + l.slice(l.indexOf(' ') + 1) : s[1] ?? l.slice(6).replace(/^./, c => c.toUpperCase()); };
 let playing = false;
 $('test').onclick = async () => {

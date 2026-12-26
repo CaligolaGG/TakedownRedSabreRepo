@@ -1,0 +1,24 @@
+0 key Up
+0.2 key Up
+0.2 key Up
+0.2 key Enter
+0.2 key 1
+0.2 key 2
+0.2 key 7
+0.2 key Period
+0.2 key 0
+0.2 key Period
+0.2 key 0
+0.2 key Period
+0.2 key 9
+0.2 key Enter
+31 shot
+0.3 key Escape
+0.3 click 250 183
+0.5 shot
+0.3 click 200 275
+18 key F2
+0.4 move 60 90
+0.4 shot
+0.3 move 0 60
+0.4 shot

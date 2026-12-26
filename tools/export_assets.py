@@ -1,4 +1,4 @@
-"""Exports the usable stock models of Biolab, HQ and Killhouse for the map maker (mapmaker/web/assets).
+"""Exports the usable stock models of the game's maps for the map maker (mapmaker/web/assets).
 
 Per model: geometry, the game's own collision shapes, and a small picture of each surface's color texture.
 Extracted from the game's files, for use on this PC only: don't publish the result.
@@ -17,6 +17,7 @@ import assets as A
 import find_materials as fm
 import materials
 import mesh
+import stock_maps
 import substitute
 
 FINAL = os.path.join(A.ROOT, 'mapmaker/web/assets'); OUT = FINAL + '.new'       # swapped in once everything worked
@@ -110,14 +111,15 @@ def spec_loc(name):
 
 
 def export_mesh(job):
-    pkg, i, where = job
+    pkg, i, where, whole = job                               # whole: the game's own maps are built from it (tools/stock_maps.py)
     p = fm.package(pkg); path = p.ref(i + 1); key = '%s.%s' % (os.path.basename(fm.FILES[pkg])[:-4], path)
     bounds, body, tris, (secs, pos, nrm, uv, idx) = mesh.static_mesh(p, p.exports[i])
     mats, pkgs = [], {pkg}
-    if SKIP.search(key):
+    odd = SKIP.search(key) or len(pos) == 0 or max(bounds[3:6]) < 2 or max(bounds[3:6]) > 2500
+    if odd and not whole or len(pos) == 0:
         return key, 'not useful'
-    if len(pos) == 0 or max(bounds[3:6]) < 2 or max(bounds[3:6]) > 2500:
-        return key, 'size'
+    if odd or whole and substitute.NOT_NEEDED.search(key):
+        where = ()                                           # stays out of the Objects list
     subs = {}
     for k, (s, loc) in enumerate(zip(secs, substitute.surfaces(pkg, i, secs))):
         m = A.material(loc)
@@ -161,6 +163,20 @@ def export_mesh(job):
                      lo=[round(float(v), 1) for v in lo], hi=[round(float(v), 1) for v in hi], tris=len(idx) // 3, **(dict(subs=subs) if subs else {}))
 
 
+def own_material(name):
+    """A material that the game's maps give to a single object: (name, how it looks and what stands in for it), or None if the model's own must do."""
+    pkg, _, path = name.partition('.'); pkg = pkg.lower()
+    if pkg not in fm.FILES or path.lower() not in fm.package(pkg).byname: return None
+    loc = pkg, fm.package(pkg).byname[path.lower()]; m = A.material(loc); out = dict(cls=fm.package(pkg).cls(fm.package(pkg).exports[loc[1]]))
+    if m['ok'] and not any(not A.matches(k) for k in m['pkgs'] if k in fm.FILES):
+        t = A.base_color(m); grey = '|grey' if m['num'].get('Desaturation', 0) >= .5 else ''
+        return name, dict(out, tex=A.full_name(t) + grey if t else None, color=tint(m), two=m['two'], blend=m['blend'].replace('BLEND_', ''))
+    spec = substitute.stand_in(name, 0, loc)
+    if not spec: return None
+    kind, v = spec; c = v[2] if kind == 'picture' else (.6, .7, .75) if kind == 'stock' else v
+    return name, dict(out, sub=spec, tex=v[0] if kind == 'picture' else None, color=[round(min(max(x, 0), 1), 3) for x in c], two=False, blend='Translucent' if v == substitute.GLASS else 'Opaque')
+
+
 def export_texture(name):
     pkg, path = name.split('|')[0].split('.', 1); p = fm.package(pkg.lower()); i = p.byname[path.lower()]
     q = A.obj_props(p, i); fn = re.sub(r'\W+', '_', name) + '.webp'
@@ -177,21 +193,21 @@ def export_texture(name):
 if __name__ == '__main__':
     if os.path.isdir(OUT): shutil.rmtree(OUT)       # left over from a failed export
     for d in 'mt': os.makedirs(os.path.join(OUT, d))
-    jobs, missing = [], 0
-    for name, where in sorted({**A.used_in_maps(A.MAPS), **{n.lower(): () for n in OBJECTIVES}}.items()):
+    jobs, missing = [], 0; whole, own = stock_maps.used()
+    for name, where in sorted({**whole, **A.used_in_maps(A.MAPS), **{n.lower(): () for n in OBJECTIVES}}.items()):
         pkg, path = name.split('.', 1)
-        if pkg in fm.FILES and path in fm.package(pkg).byname: jobs.append((pkg, fm.package(pkg).byname[path], where))
+        if pkg in fm.FILES and path in fm.package(pkg).byname: jobs.append((pkg, fm.package(pkg).byname[path], set(where) | whole.get(name, set()) if where else where, name in whole))
         else: missing += 1
     with ProcessPoolExecutor(6) as ex:
         res = list(ex.map(export_mesh, jobs, chunksize=16))
         good = [r for _, r in res if isinstance(r, dict)]
         surf = {k: '%s.%s' % (v[0], v[1]) for k, v in materials.LIBRARY.items()}
-        names = {m['tex'] for r in good for m in r['mats'] if m['tex']} | set(surf.values())
+        extra = dict(filter(None, ex.map(own_material, sorted(own), chunksize=8)))
+        names = {m['tex'] for m in [*(m for r in good for m in r['mats']), *extra.values()] if m['tex']} | set(surf.values())
         tex = dict(ex.map(export_texture, sorted(names), chunksize=8))
     errs = {k: v for k, v in tex.items() if v.startswith('ERROR')}
-    for r in good:
-        for m in r['mats']: m['tex'] = None if m['tex'] in errs else tex.get(m['tex'])
-    json.dump(dict(models=good, surfaces={k: dict(tex=tex[v], size=materials.LIBRARY[k][5], grey=materials.FADED.get(k, 0)) for k, v in surf.items()}),
+    for m in [*(m for r in good for m in r['mats']), *extra.values()]: m['tex'] = None if m['tex'] in errs else tex.get(m['tex'])
+    json.dump(dict(models=good, materials=extra, surfaces={k: dict(tex=tex[v], size=materials.LIBRARY[k][5], grey=materials.FADED.get(k, 0)) for k, v in surf.items()}),
               open(os.path.join(OUT, 'assets.json'), 'w'), separators=(',', ':'))
     if os.path.isdir(FINAL): shutil.rmtree(FINAL)   # our own earlier export
     os.rename(OUT, FINAL)

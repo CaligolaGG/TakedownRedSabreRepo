@@ -1,0 +1,30 @@
+0.3 open TD05_Killhouse_AttDef?Game=TakedownGame.TDBombDisarmGame?BombsDifficulty=3?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD00_Biolab?Game=TakedownGame.TDBombDisarmGame?BombsDifficulty=3?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD01_Facility?Game=TakedownGame.TDBombDisarmGame?BombsDifficulty=3?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD02_RadarBase?Game=TakedownGame.TDBombDisarmGame?BombsDifficulty=3?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD10_RadarRelight?Game=TakedownGame.TDBombDisarmGame?BombsDifficulty=3?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD03_CargoShip?Game=TakedownGame.TDBombDisarmGame?BombsDifficulty=3?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD13_CargoShipRelight?Game=TakedownGame.TDBombDisarmGame?BombsDifficulty=3?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD04_HQ?Game=TakedownGame.TDBombDisarmGame?BombsDifficulty=3?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD12_HQRelight?Game=TakedownGame.TDBombDisarmGame?BombsDifficulty=3?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD08_Hold?Game=TakedownGame.TDBombDisarmGame?BombsDifficulty=3?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD00_Biolab?Game=TakedownGame.TDMissionGame?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD01_Facility?Game=TakedownGame.TDMissionGame?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD02_RadarBase?Game=TakedownGame.TDMissionGame?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD03_CargoShip?Game=TakedownGame.TDMissionGame?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD04_HQ?Game=TakedownGame.TDMissionGame?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot

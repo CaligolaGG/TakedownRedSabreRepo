@@ -1,0 +1,24 @@
+0.3 open TDX_CoopRoom?Game=TakedownGame.TDTangoHuntGame?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD052_Killhouse_TH?Game=TakedownGame.TDTangoHuntGame?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD05_Killhouse_AttDef?Game=TakedownGame.TDTangoHuntGame?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD00_Biolab?Game=TakedownGame.TDTangoHuntGame?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD01_Facility?Game=TakedownGame.TDTangoHuntGame?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD02_RadarBase?Game=TakedownGame.TDTangoHuntGame?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD10_RadarRelight?Game=TakedownGame.TDTangoHuntGame?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD03_CargoShip?Game=TakedownGame.TDTangoHuntGame?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD13_CargoShipRelight?Game=TakedownGame.TDTangoHuntGame?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD04_HQ?Game=TakedownGame.TDTangoHuntGame?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD12_HQRelight?Game=TakedownGame.TDTangoHuntGame?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot
+0.3 open TD08_Hold?Game=TakedownGame.TDTangoHuntGame?Difficulty=0?Foes=1?Mins=0?Mutator=TDXMenu.TDXMutator?Listen=1
+9 shot

@@ -15,7 +15,7 @@ from upk import Package
 p = Package(sys.argv[1]); w = {p.ref(i + 1): i for i in range(len(p.exports))}
 P = lambda i: {q[0]: q[3] for q in p.props(p.exports[i])}
 live = bad = 0
-job = os.path.join(A.ROOT, 'work', re.sub(r'_Doors0*\..*', '', os.path.basename(sys.argv[1])) + '.json')          # models of other doors lie turned
+job = os.path.join(A.ROOT, 'work', re.sub(r'_(Doors2?|Spawn)0*\..*', '', os.path.basename(sys.argv[1])) + '.json')          # models of other doors lie turned
 TURN = {t['model'].lower(): t['turn'] for t in json.load(open(job, encoding='utf-8')).get('doorTypes', {}).values()} if os.path.exists(job) else {}
 for i, e in enumerate(p.exports):
     if p.cls(e) != 'TDSeqEvent_DoorOpened' or 'PersistentLevel' not in p.ref(i + 1):

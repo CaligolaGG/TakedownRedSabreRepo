@@ -1,0 +1,405 @@
+/**
+ * The part of the in-game menu (F2) that runs the match: list of maps, rules, changing maps, alone or with friends.
+ * One of these stands in every map from the map maker; every other map gets a TDXHost. tools/menu.py compiles it.
+ * The host decides. A host refuses players whose game doesn't know a package, so this one is marked as private (TDXMenu.upkg) and never
+ * talks over the network itself: players send their choice with the engine's own "mutate" message, and the host's answer travels in a text
+ * field of the game that our maps don't use, TDGameReplicationInfo.sMapVariant.
+ *
+ * A map in the list:  id;modes;title;light,medium,heavy     The id of the game's own maps is * and the file name. The last part is only for old maps.
+ * A choice:           id;mode;enemies;minutes;friends       enemies 0 normal, 1 few, 2 many      minutes 0: as the map says      friends 1: others can join
+ */
+class TDXMenu extends Info
+	placeable;
+
+/** The game's own maps. Modes: T Tango Hunt, O objectives (our maps), B Bomb Disarm, M mission, D Team Deathmatch, L Last Man Standing, A Attack and Defend */
+var array<string> Stock;
+
+// What the map maker knows about this map
+var() int Light, Medium, Heavy, Spots, Minutes;
+var() string Modes;
+
+const SLOTS = 64;
+var string Notice;            // shown to everybody
+var string List[SLOTS];
+var int Count;
+var string Current;                     // the choice that is being played
+var string Next;                        // chosen for after this round, or empty
+
+var bool bEnded;
+var int Seconds;                           // seconds until the change
+var string Going;
+var TDXMenuUI UI;
+
+const PAGE = 8;                         // maps sent at a time: one message must stay short
+var int First;
+var string Heard;
+var bool bGuest;                        // the host has this menu too, and we follow it
+
+simulated function string MapName()
+{
+	local string S;
+
+	if (Current != "") return Part(Current, 0);                 // as the host says
+	S = string(WorldInfo.GetPackageName());
+	return Left(S, 4) == "TDX_" ? Mid(S, 4) : "*" $ S;
+}
+
+/** A line of the text file TakedownGame\Localization\INT\TDXMaps.int, which tools\menu-list.ps1 writes; empty if there is none. */
+simulated static function string Told(string Section, string K)
+{
+	local string S;
+
+	S = Localize(Section, K, "TDXMaps");
+	return (Left(S, 1) == "?" || Left(S, 1) == "<") ? "" : S;
+}
+
+/** All maps this PC knows */
+simulated function OwnList()
+{
+	local int i;
+	local string S;
+
+	Count = 0;
+	for (i = 0; i < SLOTS - Stock.Length - 1; i++)
+	{
+		S = Told("Maps", "Map" $ i);
+		if (S == "") break;
+		List[Count++] = S;
+	}
+	if (Modes != "" && Find(MapName()) < 0) List[Count++] = MapName() $ ";" $ Modes $ ";" $ MapName();
+	for (i = 0; i < Stock.Length; i++) List[Count++] = Stock[i];
+}
+
+simulated function int Find(string Id)
+{
+	local int i;
+
+	for (i = 0; i < Count; i++) if (Part(List[i], 0) ~= Id) return i;
+	return -1;
+}
+
+simulated function string Title(string Id)
+{
+	local int i;
+
+	i = Find(Id);
+	return i < 0 ? Id : Part(List[i], 2);
+}
+
+simulated event PostBeginPlay()
+{
+	local TDXMutator M;
+	local Mutator X;
+	local string O;
+
+	Super.PostBeginPlay();
+	if (WorldInfo.NetMode != NM_Client) RemoteRole = ROLE_None;   // never sent over the network
+	if (WorldInfo.NetMode != NM_DedicatedServer) SetTimer(0.5, true, nameof(FindPlayer));
+	OwnList();
+	if (WorldInfo.NetMode == NM_Client || WorldInfo.Game == none || WorldInfo.Game.Class == class'TDGame') return;      // a guest, or the main menu
+
+	for (X = WorldInfo.Game.BaseMutator; X != none; X = X.NextMutator) if (TDXMutator(X) != none) M = TDXMutator(X);
+	if (M == none)
+	{
+		M = Spawn(class'TDXMutator');
+		M.NextMutator = WorldInfo.Game.BaseMutator;
+		WorldInfo.Game.BaseMutator = M;
+	}
+	M.Menu = self;
+	O = M.Options; if (O == "") O = WorldInfo.Game.ServerOptions;       // the second one only on a dedicated server
+	Current = MapName() $ ";" $ ModeOf(WorldInfo.Game) $ ";" $ int(class'GameInfo'.static.ParseOption(O, "Foes")) $ ";" $ int(class'GameInfo'.static.ParseOption(O, "Mins"))
+		$ ";" $ (WorldInfo.NetMode == NM_Standalone ? 0 : 1);
+
+
+	Rules();
+	Publish();
+	SetTimer(1.0, true, nameof(Watch));
+}
+
+function string ModeOf(GameInfo G)
+{
+	if (TDBombDisarmGame(G) != none) return Left(MapName(), 1) == "*" ? "B" : "O";
+	if (TDTangoHuntGame(G) != none) return "T";
+	if (TDMissionGame(G) != none) return "M";
+	if (TDTeamDeathmatchGame(G) != none) return "D";
+	if (TDLastManStanding(G) != none) return "L";
+	return "A";
+}
+
+/** Prepares the match: number of enemies, time limit, and which parts of the map's logic run in this mode. */
+function Rules()
+{
+	local TDTangoHuntGame G;
+	local int Foes, Sum, Want, L, M, H, Mins;
+	local bool bOurs;
+	local string S;
+	local array<SequenceObject> Found;
+	local TDSeqCond_GameType C;
+	local LensFlareSource F;
+	local TDObj_Bomb B;
+
+	Mins = int(Part(Current, 3)); bOurs = Class == class'TDXMenu';           // stands in the map
+	if (TDSinglePlayerGame(WorldInfo.Game) != none && (Mins > 0 || bOurs)) TDGame(WorldInfo.Game).TimeLimit = Mins > 0 ? Mins : (Minutes > 0 ? Minutes : 60);
+	if (TDSinglePlayerGame(WorldInfo.Game) != none) TDSinglePlayerGame(WorldInfo.Game).MapRotation.Length = 0;
+	G = TDTangoHuntGame(WorldInfo.Game);
+	if (G == none) return;
+
+	L = Light; M = Medium; H = Heavy;
+	if (!bOurs)
+	{
+		if (Find(MapName()) >= 0) S = Part(List[Find(MapName())], 3);
+		if (S != "") { L = int(Bit(S, 0)); M = int(Bit(S, 1)); H = int(Bit(S, 2)); }
+		else { L = G.EnemyCounts[0]; M = G.MediumEnemyCounts[0]; H = G.HeavyEnemyCounts[0]; }
+	}
+	Foes = int(Part(Current, 2)); Sum = L + M + H;
+	if (Foes != 0 && Sum > 0)
+	{
+		Want = Foes == 1 ? Max(1, (Sum + 1) / 2) : (bOurs ? Spots : Sum * 4 / 3);       // few, or one on every spot
+		M = M * Want / Sum; H = H * Want / Sum; L = Want - M - H;
+	}
+	G.EnemyCounts.Length = 0; G.MediumEnemyCounts.Length = 0; G.HeavyEnemyCounts.Length = 0;
+	G.EnemyCounts.AddItem(L); G.MediumEnemyCounts.AddItem(M); G.HeavyEnemyCounts.AddItem(H);
+	if (!bOurs) return;
+
+	// The start logic waits for one exact mode: make that the mode we are in.
+	WorldInfo.GetGameSequence().FindSeqObjectsByClass(class'TDSeqCond_GameType', true, Found);
+	if (Found.Length > 0)
+	{
+		C = TDSeqCond_GameType(Found[0]);
+		C.GameTypes[1] = G.Class; C.OutputLinks[1].LinkDesc = string(G.Class.Name);
+	}
+	if (TDBombDisarmGame(G) != none) { TDBombDisarmGame(G).BombsDifficulty = 99; return; }
+
+	// Tango Hunt on a map with objectives: they are only decoration.
+	Quiet(class'TDSeqEvent_ObjectiveCaptured'); Quiet(class'SeqEvent_TakeDamage'); Quiet(class'SeqEvent_LevelLoaded');
+	foreach AllActors(class'LensFlareSource', F) if (Left(string(F.Name), 9) == "GoalArrow") F.SetHidden(true);
+	foreach AllActors(class'TDObj_Bomb', B) B.Deactivate();
+}
+
+/** Switches off the events that belong to the objectives (tools/goals.py numbers them from 5000). */
+function Quiet(class<SequenceObject> Kind)
+{
+	local array<SequenceObject> Found;
+	local int i;
+	local string S;
+
+	WorldInfo.GetGameSequence().FindSeqObjectsByClass(Kind, true, Found);
+	for (i = 0; i < Found.Length; i++)
+	{
+		S = string(Found[i].Name);
+		if (int(Mid(S, InStr(S, "_", true) + 1)) >= 5000) SequenceEvent(Found[i]).bEnabled = false;
+	}
+}
+
+simulated static function string Part(string S, int N)
+{
+	local array<string> P;
+	ParseStringIntoArray(S, P, ";", false);
+	return N < P.Length ? P[N] : "";
+}
+
+simulated static function string Bit(string S, int N)
+{
+	local array<string> P;
+	ParseStringIntoArray(S, P, ",", false);
+	return N < P.Length ? P[N] : "";
+}
+
+simulated static function string ModeName(string M)
+{
+	switch (M)
+	{
+		case "O": return "Objectives";
+		case "B": return "Bomb Disarm";
+		case "M": return "Mission";
+		case "D": return "Team Deathmatch";
+		case "L": return "Last Man Standing";
+		case "A": return "Attack and Defend";
+	}
+	return "Tango Hunt";
+}
+
+/** Players against each other: needs at least two. */
+simulated static function bool IsVersus(string M)
+{
+	return M == "D" || M == "L" || M == "A";
+}
+
+simulated static function string FoesName(int N)
+{
+	if (N == 1) return "Few";
+	if (N == 2) return "Many";
+	return "Normal";
+}
+
+simulated function string Describe(string Pick)
+{
+	local string S;
+
+	S = Title(Part(Pick, 0)) $ ", " $ ModeName(Part(Pick, 1));
+	if (int(Part(Pick, 2)) != 0) S = S $ ", " $ Locs(FoesName(int(Part(Pick, 2)))) $ " enemies";
+	return S;
+}
+
+/** "tdx now|next <choice>" or "tdx stop" from a player */
+function Choose(string S, PlayerController From)
+{
+	local int i;
+	local string Pick, Who, Mode;
+
+	if (WorldInfo.NetMode != NM_Standalone) Who = From.PlayerReplicationInfo.PlayerName $ ": ";
+	if (S == "stop")
+	{
+		if (Going == "" && Next == "") return;
+		Going = ""; Next = ""; Say(Who $ "stay on this map");
+		return;
+	}
+	Pick = Mid(S, InStr(S, " ") + 1);
+	i = Find(Part(Pick, 0));
+	if (i < 0) return;                                          // only maps from the list
+	Mode = Part(Pick, 1); if (Mode == "" || InStr(Part(List[i], 1), Mode) < 0) Mode = Left(Part(List[i], 1), 1);
+	Pick = Part(List[i], 0) $ ";" $ Mode $ ";" $ Clamp(int(Part(Pick, 2)), 0, 2) $ ";" $ Clamp(int(Part(Pick, 3)), 0, 240) $ ";" $ (WorldInfo.NetMode == NM_Standalone ? int(Part(Pick, 4)) : 1);
+	if (Left(S, 3) == "now" || bEnded)
+	{
+		Going = Pick; Next = ""; Seconds = WorldInfo.NetMode == NM_Standalone ? 1 : 5;
+		Say(Who $ "now changing to " $ Describe(Pick));
+	}
+	else
+	{
+		Next = Pick; Going = "";
+		Say(Who $ "after this round: " $ Describe(Pick));
+	}
+}
+
+function Say(string S)
+{
+	Notice = S $ "#" $ int(WorldInfo.TimeSeconds * 10);        // the number makes every message a new one
+	Publish();
+	if (UI != none) UI.Tell(Notice);
+}
+
+/** Tells all players: what is played, what comes next, the last message, and a part of the list of maps. */
+function Publish()
+{
+	local TDGameReplicationInfo G;
+	local string S;
+	local int i;
+
+	G = TDGameReplicationInfo(WorldInfo.GRI);
+	if (G == none || WorldInfo.NetMode == NM_Standalone) return;
+	S = Current $ "|" $ Next $ "|" $ Repl(Notice, "|", "/") $ "|" $ Count $ "|" $ First;
+	for (i = First; i < Min(Count, First + PAGE); i++) S = S $ "|" $ Part(List[i], 0) $ ";" $ Part(List[i], 1) $ ";" $ Part(List[i], 2);
+	if (G.sMapVariant != S) { G.sMapVariant = S; G.bForceNetUpdate = true; }
+}
+
+/** The other end, on a player's PC */
+simulated function Listen()
+{
+	local TDGameReplicationInfo G;
+	local array<string> P;
+	local int i;
+
+	G = TDGameReplicationInfo(WorldInfo.GRI);
+	if (G == none || G.sMapVariant == Heard) return;
+	Heard = G.sMapVariant;
+	ParseStringIntoArray(Heard, P, "|", false);
+	if (P.Length < 5) return;
+	if (!bGuest) { bGuest = true; for (i = 0; i < SLOTS; i++) List[i] = ""; }      // from now on the host's list
+	Current = P[0]; Next = P[1]; Count = Min(int(P[3]), SLOTS);
+	for (i = 5; i < P.Length; i++) if (int(P[4]) + i - 5 < SLOTS) List[int(P[4]) + i - 5] = P[i];
+	if (P[2] != Notice) { Notice = P[2]; if (UI != none) UI.Tell(Notice); }
+}
+
+/** Once a second on the server */
+function Watch()
+{
+	if (Count > PAGE) { First += PAGE; if (First >= Count) First = 0; }
+	Publish();                                                  // also for the first time, if the game wasn't ready before
+	if (WorldInfo.Game.bGameEnded && !bEnded)
+	{
+		bEnded = true;
+		WorldInfo.Game.ClearTimer('ReturnToLobbyIfInMP'); WorldInfo.Game.ClearTimer('ReturnToLobbyOrNextMap');       // the game would leave after 5 seconds: too short to choose
+		if (Next != "") { Going = Next; Seconds = 6; Say("Next: " $ Describe(Next)); }
+		else if (WorldInfo.NetMode != NM_Standalone) { Going = Current; Seconds = 25; Say("Same map again in 25 seconds. F2: choose another one"); }
+		else Say("F2: choose the next map");
+	}
+	if (Going == "" || Seconds-- > 0) return;
+	SetTimer(0, false, nameof(Watch));
+	if (WorldInfo.NetMode == NM_Standalone) GetALocalPlayerController().ConsoleCommand("open" @ Address(Going));
+	else WorldInfo.ServerTravel(Address(Going));
+}
+
+simulated static function string Address(string Pick)
+{
+	local string S, Mode;
+
+	S = Part(Pick, 0); S = Left(S, 1) == "*" ? Mid(S, 1) : "TDX_" $ S;
+	Mode = Part(Pick, 1);
+	switch (Mode)
+	{
+		case "O": S = S $ "?Game=TakedownGame.TDBombDisarmGame?BombsDifficulty=99"; break;
+		case "B": S = S $ "?Game=TakedownGame.TDBombDisarmGame?BombsDifficulty=3"; break;
+		case "M": S = S $ "?Game=TakedownGame.TDMissionGame"; break;
+		case "D": S = S $ "?Game=TakedownGame.TDTeamDeathmatchGame"; break;
+		case "L": S = S $ "?Game=TakedownGame.TDLastManStanding"; break;
+		case "A": S = S $ "?Game=TakedownGame.TDAttackAndDefendGame"; break;
+		default: S = S $ "?Game=TakedownGame.TDTangoHuntGame";
+	}
+	S = S $ "?Difficulty=0?Foes=" $ int(Part(Pick, 2)) $ "?Mins=" $ int(Part(Pick, 3)) $ "?Mutator=TDXMenu.TDXMutator";
+	if (int(Part(Pick, 4)) != 0 || IsVersus(Mode)) S = S $ "?Listen=1?bIsLanMatch=1";      // the second one: no check of the players through Steam, which can fail over a VPN
+	return S;
+}
+
+/** On every player's own PC: connects this to the menu on the screen, which stays from map to map. */
+simulated function FindPlayer()
+{
+	local PlayerController PC;
+	local LocalPlayer LP;
+
+	if (WorldInfo.NetMode == NM_Client) Listen();
+	PC = GetALocalPlayerController();
+	if (PC == none) return;
+	LP = LocalPlayer(PC.Player);
+	if (LP == none || LP.ViewportClient == none) return;
+	if (PC.myHUD != none)                                       // the game only draws for things on this list
+	{
+		PC.myHUD.bShowOverlays = true;
+		PC.myHUD.AddPostRenderedActor(self);
+	}
+	if (UI != none) return;                                     // goes on, in case the game makes a new screen
+	UI = class'TDXScreen'.static.Find(LP.ViewportClient);
+	if (UI == none)
+	{
+		UI = new(LP.ViewportClient) class'TDXMenuUI';
+		LP.ViewportClient.InsertInteraction(UI);
+	}
+	UI.Attach(self, PC, LP.ViewportClient);
+	LogInternal("TDXMenu: ready," @ Count @ "maps," @ MapName());
+}
+
+simulated event PostRenderFor(PlayerController PC, Canvas C, vector CameraPosition, vector CameraDir)
+{
+	if (UI != none) UI.Draw(C);
+}
+
+defaultproperties
+{
+	bPostRenderIfNotVisible=true
+	bNoDelete=true
+	RemoteRole=ROLE_SimulatedProxy          // or it would do nothing on the players' PCs; the host switches it off for itself
+	bOnlyRelevantToOwner=true
+	Modes="T"
+	Stock(0)="*TD052_Killhouse_TH;T;Killhouse"
+	Stock(1)="*TD05_Killhouse_AttDef;TBDLA;Killhouse Breach"
+	Stock(2)="*TD00_Biolab;TBMDLA;Biolab"
+	Stock(3)="*TD01_Facility;TBMA;Facility"
+	Stock(4)="*TD02_RadarBase;TBMDLA;Radar Base"
+	Stock(5)="*TD10_RadarRelight;TBDLA;Radar Storm"
+	Stock(6)="*TD03_CargoShip;TBMDA;Cargo Ship"
+	Stock(7)="*TD13_CargoShipRelight;TBDA;Cargo Day"
+	Stock(8)="*TD04_HQ;TBMDLA;HQ"
+	Stock(9)="*TD12_HQRelight;TBDLA;Night HQ"
+	Stock(10)="*TD08_Hold;TBDLA;Hold"
+	Stock(11)="*TD05PvP_KillHouse;DL;Killhouse Small"
+	Stock(12)="*TD05_KillHouse_bases;DL;Killhouse Bases"
+}

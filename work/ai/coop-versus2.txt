@@ -1,0 +1,25 @@
+0 2 key Up
+0.2 2 key Up
+0.2 2 key Up
+0.2 2 key Enter
+0.2 2 key 1
+0.2 2 key 2
+0.2 2 key 7
+0.2 2 key Period
+0.2 2 key 0
+0.2 2 key Period
+0.2 2 key 0
+0.2 2 key Period
+0.2 2 key 1
+0.2 2 key Enter
+32 1 shot
+0 2 shot
+0.3 1 key F2
+0.3 1 key Down
+0.2 1 key Left
+0.2 1 shot
+0.2 1 key Down
+0.2 1 key Down
+0.2 1 key Enter
+38 1 shot
+0 2 shot

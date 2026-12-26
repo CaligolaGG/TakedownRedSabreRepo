@@ -19,7 +19,7 @@ have = collections.Counter(p.cls(e) for e in p.exports)
 want = collections.Counter(re.findall(r'Begin Actor Class=(\w+)', text))
 want += collections.Counter(re.findall(r'Begin Object Class=(Material\w*) ', text))
 bad = ['%s: %d of %d' % (c, have[c], n) for c, n in want.items() if have[c] < n]
-mesh = next(iter(navmesh.meshes(os.path.join(ROOT, 'editor/TakedownGame/Content/Maps', name + '.umap'))), None)
+mesh = navmesh.Whole(os.path.join(ROOT, 'editor/TakedownGame/Content/Maps', name + '.umap'))
 if want['Pylon'] and not (mesh and mesh.polys):
     bad.append('enemy navigation is empty')
 commands = open(os.path.join(ROOT, 'work', name + '-build.txt')).read()
@@ -43,5 +43,6 @@ if mesh and want['TDTeamPlayerStart']:
             print('NOTE: an enemy cannot walk to its route point at X %d, Y %d, Z %d.' % tuple(q))
     enemies = want['TDTeamPlayerStart']
     print('walkways: %d of %d enemies can reach the players' % (enemies - len(lost), enemies))
-    for x, y, z in lost:
+    if len(lost) > 12: print('NOTE: only the first 12 enemies without a way are listed.')
+    for x, y, z in lost[:12]:
         print('NOTE: the enemy at X %d, Y %d, Z %d has no way to walk to the players.' % (x, y, z))

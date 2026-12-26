@@ -3,11 +3,15 @@
 usage: python make_maker_map.py <name>      reads work/TDX_<name>.json, written by mapmaker/server.py
 The map's boxes were already worked out by mapmaker/web/geometry.js; this only writes them down for Unreal.
 """
+import glob
 import json
 import math
 import os
+import re
 import struct
 import sys
+
+import numpy as np
 
 import assets
 import goals
@@ -17,7 +21,7 @@ import patrols
 import skies
 import substitute
 from make_coop_room import simple_actor
-from make_test_room import MAPS, WORK, load, new_guid, save, static_light, volume
+from make_test_room import MAPS, WORK, load, new_guid, save, spot_light, static_light, volume
 from upk import Package
 
 NAME = sys.argv[1]
@@ -25,7 +29,9 @@ MAP = 'TDX_' + NAME
 BASE = 'TDX_MakerBase'      # stock Tango Hunt logic with this map's layer names; the editor opens it and saves it as MAP
 # Layer names must be exactly as long as the ones they replace.
 DOORS = ('TDX_%s_Doors' % NAME).ljust(26, '0')
-SPAWNS = ('TDX_%s_Spawn' % NAME).ljust(28, '0')
+SPAWNS = ('TDX_%s_Spawn' % NAME).ljust(28, '0')           # empty, or doors 26 to 50
+MORE, MORE_WAS = ('TDX_%s_Doors2' % NAME).ljust(20, '0'), 'TD05A_S_AmbientAudio'      # doors 51 to 75: takes the place of the Killhouse's background sounds
+PER_LAYER = 25
 DOOR_SOURCE, HINGE, VOLUME = 'TD05AD_S_Doors', (-71.7, 2.6, 2.0), (-8.655, 17.193, 143.9)     # hinge in the opening; use area from the hinge
 
 
@@ -38,9 +44,9 @@ def unr(deg):
     return int(round(deg * 65536 / 360)) & 65535
 
 
-def make_base():
+def make_base(more=False):
     p, raw = load('TDX_TemplateCoop')
-    for old, new in (('TDX_CoopRoom_GeometryLay01', DOORS), ('TDX_CoopRoom_TangoHuntLayer1', SPAWNS)):
+    for old, new in [('TDX_CoopRoom_GeometryLay01', DOORS), ('TDX_CoopRoom_TangoHuntLayer1', SPAWNS)] + ([(MORE_WAS, MORE)] if more else []):
         a, b = old.encode() + b'\0', new.encode() + b'\0'
         if len(a) != len(b) or not raw.count(a):
             raise SystemExit('cannot name the layer ' + new)
@@ -62,7 +68,7 @@ def replace_object(p, raw, index, body):
     raw += body
 
 
-def add_models(name, models):
+def add_models(name, models, target):
     """Lets a package refer to more models: longer lists of names and imports, stored at its end. -> {model: reference}"""
     p, raw = load(name); n = struct.unpack_from('<i', raw, 12)[0]; head = 16 + (n if n >= 0 else -2 * n) + 4
     counts = list(struct.unpack_from('<7i', raw, head)); names, new, refs = list(p.names), [], {}
@@ -90,7 +96,7 @@ def add_models(name, models):
     imports = bytes(raw[counts[5]:counts[5] + 28 * len(p.imports)]) + b''.join(struct.pack('<7i', *v) for v in new)
     counts[0], counts[1] = len(names), len(raw); raw += table
     counts[4], counts[5] = len(p.imports) + len(new), len(raw); raw += imports
-    struct.pack_into('<7i', raw, head, *counts); save(DOORS, raw)
+    struct.pack_into('<7i', raw, head, *counts); save(target, raw)
     return refs
 
 
@@ -138,9 +144,9 @@ def place_actor(p, raw, index, loc, yaw, brush=0, scale=None):
     replace_object(p, raw, index, body)
 
 
-def make_doors(doors, types):
-    refs = add_models(DOOR_SOURCE, sorted({types[d['kind']]['model'] for d in doors if d.get('kind', 'Plywood') != 'Plywood'}))
-    p, raw = load(DOORS)
+def make_doors(doors, types, target):
+    refs = add_models(DOOR_SOURCE, sorted({types[d['kind']]['model'] for d in doors if d.get('kind', 'Plywood') != 'Plywood'}), target)
+    p, raw = load(target)
     where = {p.ref(i + 1): i for i in range(len(p.exports))}
     props = lambda i: {q[0]: q[3] for q in p.props(p.exports[i])}
     sets = []                                                # (door, use area) pairs of the "flip" prefab
@@ -197,8 +203,8 @@ def make_doors(doors, types):
     for i in others + [c for c in charges if c not in used]:
         place_actor(p, raw, i, park(n), 0); n += 1
     new_guid(p, raw)
-    save(DOORS, raw)
-    check = Package(os.path.join(MAPS, DOORS + '.umap'))     # read it back
+    save(target, raw)
+    check = Package(os.path.join(MAPS, target + '.umap'))     # read it back
     for i, e in enumerate(check.exports):
         if check.cls(e) in ('InterpActor', 'TDDoorUseVolume', 'TDBreachChargePoint') and not {'Location', 'Rotation'} <= {q[0] for q in check.props(e)}:
             raise SystemExit('door layer is damaged at ' + e['name'])
@@ -208,11 +214,12 @@ def make_doors(doors, types):
 # ---------- the map itself ----------
 def brush(name, b):
     """An additive box that may be turned, with its texture lined up to the world."""
-    c, h, yaw = b['c'], b['h'], b['yaw']; s = materials.uv_scale(b['mat'])
+    c, h, yaw = b['c'], b['h'], b['yaw']; seen = b['mat'] != 'Invisible'; s = materials.uv_scale(b['mat']) if seen else 1.0
     v = lambda q: ','.join('%+013.6f' % x for x in q)
     turn = lambda q: (*spin(q[0], q[1], yaw), q[2])
     L = ["      Begin Actor Class=Brush Name=%s Archetype=Brush'Engine.Default__Brush'" % name, '         CsgOper=CSG_Add',
          '         Begin Brush Name=Model_%s' % name, '            Begin PolyList']
+    if not seen: L[:2] = ["      Begin Actor Class=BlockingVolume Name=%s Archetype=BlockingVolume'Engine.Default__BlockingVolume'" % name]      # nobody sees it, nobody can pass
     link = 0
     for ax in range(3):
         u, w = [(1, 2), (0, 2), (0, 1)][ax]
@@ -223,7 +230,7 @@ def brush(name, b):
             if (sg > 0) != (ax != 1):                        # wind so that the cross product points along the normal
                 vs = vs[::-1]
             n = [0, 0, 0]; n[ax] = sg; tu = [0, 0, 0]; tu[u] = s; tv = [0, 0, 0]; tv[w] = -s if ax < 2 else s
-            L += ['               Begin Polygon Texture=%s Link=%d ShadowMapScale=16.000000' % (materials.name(b['mat']), link),
+            L += ['               Begin Polygon %sLink=%d ShadowMapScale=16.000000' % ('Texture=%s ' % materials.name(b['mat']) if seen else '', link),
                   '                  Origin   ' + v((0, 0, 0)), '                  Normal   ' + v(turn(n)),
                   '                  TextureU ' + v(turn(tu)), '                  TextureV ' + v(turn(tv))]
             L += ['                  Vertex   ' + v([a + k for a, k in zip(turn(q), c)]) for q in vs]
@@ -237,15 +244,25 @@ def axes(it):
     return (cp * cy, cp * sy, sp), (sr * sp * cy - cr * sy, sr * sp * sy + cr * cy, -sr * cp), (-(cr * sp * cy + sr * sy), cy * sr - cr * sp * sy, cr * cp)
 
 
-def static_mesh(name, it, info):
+def surfaces(it, info, own):
+    """The materials that an object has instead of its model's: {surface: text}. own: those of the game's maps, from the library."""
+    out = {int(k): "MaterialInstanceConstant'%s'" % (v[1] if v[0] == 'stock' else substitute.key_of(v)) for k, v in info.get('subs', {}).items()}
+    for k, n in it.get('mats', {}).items():
+        m = own.get(n)
+        if m and int(k) < len(info['mats']):
+            v = m.get('sub'); out[int(k)] = "%s'%s'" % ((m['cls'], n) if not v else ('MaterialInstanceConstant', v[1] if v[0] == 'stock' else substitute.key_of(v)))
+    return out
+
+
+def static_mesh(name, it, info, own={}):
     s = (it['sx'], it['sy'], it['sz']); lo, hi = info['lo'], info['hi']
     pivot = ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]); A = axes(it)
     at = [it['xyz'[k]] - sum(pivot[j] * s[j] * A[j][k] for j in range(3)) for k in range(3)]
     return ["      Begin Actor Class=StaticMeshActor Name=%s Archetype=StaticMeshActor'Engine.Default__StaticMeshActor'" % name,
             "         Begin Object Class=StaticMeshComponent Name=StaticMeshComponent0 ObjName=StaticMeshComponent_%s Archetype=StaticMeshComponent'Engine.Default__StaticMeshActor:StaticMeshComponent0'" % name,
             "            StaticMesh=StaticMesh'%s'" % it['model'],
-            *(["            Materials(%s)=MaterialInstanceConstant'%s'" % (k, v[1] if v[0] == 'stock' else substitute.key_of(v)) for k, v in info['subs'].items()]
-              + ['            ForcedLodModel=1'] if 'subs' in info else []), '         End Object',
+            *['            Materials(%d)=%s' % kv for kv in sorted(surfaces(it, info, own).items())], *(['            ForcedLodModel=1'] if 'subs' in info else []),
+            *(['            CastShadow=False'] if it.get('noshadow') else []), *(['            CollideActors=False', '            BlockActors=False', '            BlockRigidBody=False', '         End Object', '         bCollideActors=False', '         bBlockActors=False'] if it.get('thru') else ['         End Object']),
             '         Location=(X=%f,Y=%f,Z=%f)' % tuple(at),
             '         Rotation=(Pitch=%d,Yaw=%d,Roll=%d)' % (unr(it['pitch']), unr(it['yaw']), unr(it['roll'])),
             '         DrawScale3D=(X=%f,Y=%f,Z=%f)' % s, '      End Actor']
@@ -329,19 +346,58 @@ def cover_points(solids, props, lib, avoid):
     return out
 
 
-def make_t3d(data, lib):
+def walk_areas(people, floors, size=4200):
+    """Splits a big map into boxes side by side, each with its own walkways: the engine can only handle so much at once.
+    -> [(corner, opposite corner, spots on the floor)]"""
+    p = np.array(people, float); lo, hi = p.min(0) - (700, 700, 400), p.max(0) + (700, 700, 500); n = np.maximum(1, np.ceil((hi - lo)[:2] / size)).astype(int); out = []
+    most = max(4, min(16, 130 // int(n[0] * n[1])))          # with about 250 pylons the editor crashed
+    spots = np.concatenate([p, np.array(floors, float).reshape(-1, 3)])
+    for i in range(n[0]):
+        for j in range(n[1]):
+            step = (hi - lo)[:2] / n; a = [*(lo[:2] + step * (i, j)), lo[2]]; b = [*(lo[:2] + step * (i + 1, j + 1)), hi[2]]
+            mine = [q for q in spots if a[0] + 40 < q[0] < b[0] - 40 and a[1] + 40 < q[1] < b[1] - 40]
+            # Several starting points, because floors may be connected only through the box next door. One on a floor that is done already adds nothing.
+            chosen = []
+            for q in mine:
+                if len(chosen) < most and not any(abs(q[2] - c[2]) < 120 and math.dist(q[:2], c[:2]) < 1300 for c in chosen): chosen.append(q)
+            if chosen: out.append((a, b, chosen))
+    return out
+
+
+def portions(L, most=250000, many=450):
+    """Big maps are imported bit by bit: for every single object the editor copies all the text that is still to come, which would take
+    many gigabytes. Objects and lamps, which nothing refers to, go into files of their own. The rest comes first, in one piece, with
+    the first object for each material of our own: a material that nothing uses is thrown away before the next portion. What was imported stays selected, and with more than about 500 selected objects the
+    editor asks a question before the next import, which then never happens."""
+    for f in glob.glob(os.path.join(WORK, MAP + '-part*.t3d')): os.remove(f)
+    if sum(map(len, L)) < 2 * most: return
+    a = next(i for i, x in enumerate(L) if x.startswith('      Begin Actor')); b = L.index('   End Level'); one, main, free, kept = [], [], [], set()
+    for x in L[a:b]:
+        one.append(x)
+        if x == '      End Actor':
+            ours = set(re.findall(r"'(TDXS_\w+)'", ''.join(one))) - kept if re.search(r'Name=(Thing|Lamp|Cover_|Enemy_|Start[AB]_|EnemyStart_|Route_)\d', one[0]) else {''}
+            (main if ours else free).append(one); kept |= ours; one = []
+    parts, size = [main, []], 0
+    for x in free:
+        if size > most or len(parts[-1]) >= many: parts.append([]); size = 0
+        parts[-1].append(x); size += sum(map(len, x))
+    for n, part in enumerate(parts):
+        with open(os.path.join(WORK, '%s-part%d.t3d' % (MAP, n)), 'w', newline='\r\n') as f: f.write('\n'.join(L[:a] + [y for x in part for y in x] + L[b:]))
+
+
+def make_t3d(data, lib, own={}):
     items, solids = data['items'], data['solids']; of = lambda t: [i for i in items if i['type'] == t]
     props, players, enemies = of('prop'), of('player'), of('enemy')
     missing = sorted({p['model'] for p in props if p['model'] not in lib})
     if missing:
         raise SystemExit('objects not in the library: ' + ', '.join(missing))
-    unknown = {b['mat'] for b in solids} - set(materials.LIBRARY)
+    unknown = {b['mat'] for b in solids} - set(materials.LIBRARY) - {'Invisible'}
     if unknown:
         raise SystemExit('unknown surfaces: %s' % unknown)
-    if not players or not enemies or not solids:
+    if not players or not enemies or not (solids or props):
         raise SystemExit('the map needs rooms, a player spawn and an enemy spawn')
-    L = ['Begin Map', '   Begin Level NAME=PersistentLevel'] + materials.holder(sorted({b['mat'] for b in solids}),
-        {substitute.key_of(v): v for p in props for v in lib[p['model']].get('subs', {}).values()})
+    L = ['Begin Map', '   Begin Level NAME=PersistentLevel'] + materials.holder(sorted({b['mat'] for b in solids} - {'Invisible'}),
+        {substitute.key_of(v): v for p in props for v in [*lib[p['model']].get('subs', {}).values(), *(own[n]['sub'] for n in p.get('mats', {}).values() if 'sub' in own.get(n, {}))]})
     if data.get('sky'):
         L[-2:-2] = skies.material(data['sky'])               # into the actor that carries the materials
         L += skies.actors(data['sky'])
@@ -355,11 +411,11 @@ def make_t3d(data, lib):
     for n, it in enumerate(of('stairs')):
         names, text = stair_helpers(n, it); helpers += names; L += text
     for n, it in enumerate(props):
-        L += static_mesh('Thing%d' % n, it, lib[it['model']])
+        L += static_mesh('Thing%d' % n, it, lib[it['model']], own)
     for n, l in enumerate(data['lights']):
         col = tuple(int(l['color'][k:k + 2], 16) for k in (1, 3, 5))
-        L += static_light('Lamp%d' % n, l['x'], l['y'], l['z'], l['radius'], l['bright'], col)
-    cover = cover_points(solids, props, lib, players + enemies + of('point'))
+        L += spot_light('Lamp%d' % n, l, col) if l.get('spot') else static_light('Lamp%d' % n, l['x'], l['y'], l['z'], l['radius'], l['bright'], col)
+    cover = [(x, y, z - 58, yaw) for x, y, z, yaw in data['cover']] if data.get('cover') else cover_points(solids, props, lib, players + enemies + of('point'))
     for n, (x, y, z, yaw) in enumerate(cover):
         L += simple_actor('CoverLink', 'Cover_%d' % n, x, y, z + 58, unr(yaw))
     for n, s in enumerate(players):                          # both insertion points, whichever the player's profile asks for
@@ -375,42 +431,65 @@ def make_t3d(data, lib):
             raise SystemExit('door models not in the library: ' + ', '.join(lost))
         L += sliding_door(n, d)
     if data.get('mission'): L += goals.actors(data['mission'], simple_actor)
+    c = data.get('counts') or {}                              # the in-game map menu (tools/menu/TDXMenu.uc), which also sets the rules of the match
+    menu = simple_actor('TDXMenu', 'MapMenu', players[0]['x'], players[0]['y'], players[0]['z'] + 200, 0, ['Light=%d' % c.get('light', 5), 'Medium=%d' % c.get('medium', 0), 'Heavy=%d' % c.get('heavy', 0),
+        'Spots=%d' % len(enemies), 'Minutes=%d' % (data.get('time') or 0), 'Modes="%s"' % ('TO' if data.get('mission') else 'T')])
+    L += [s.replace("TakedownGame.Default__TDXMenu", 'TDXMenu.Default__TDXMenu') for s in menu]
     leaves = ['SlideLeaf_%d_%d' % (n, k) for n, d in enumerate(data.get('slideDoors', [])) for k in range(len(d['leaf']))]
     for n, points, *_ in patrols.routes(data):
         for k, q in enumerate(points):
             L += simple_actor('PathNode', 'Route_%d_%d' % (n, k), q['x'], q['y'], q['z'] + 92, 0)
-    reach = lambda b: math.hypot(b['h'][0], b['h'][1])
-    lo = [min(b['c'][k] - (b['h'][2] if k == 2 else reach(b)) for b in solids) for k in range(3)]
-    hi = [max(b['c'][k] + (b['h'][2] if k == 2 else reach(b)) for b in solids) for k in range(3)]
+    bounds = data.get('bounds')
+    if data.get('stock') and not bounds:
+        at = np.array([[p[k] for k in 'xyz'] for p in players + enemies]); bounds = [(at.min(0) - 1200).tolist(), (at.max(0) + 1200).tolist()]
+    solids = [b for b in solids if b['mat'] != 'Invisible'] + ([dict(c=[(a + b) / 2 for a, b in zip(*bounds)], h=[(b - a) / 2 for a, b in zip(*bounds)], box=True)] if bounds else [])
+    reach = lambda b, k=0: b['h'][k] if b.get('box') else math.hypot(b['h'][0], b['h'][1])
+    lo = [min(b['c'][k] - (b['h'][2] if k == 2 else reach(b, k)) for b in solids) for k in range(3)]
+    hi = [max(b['c'][k] + (b['h'][2] if k == 2 else reach(b, k)) for b in solids) for k in range(3)]
     L += volume('LightmassImportanceVolume', 'Importance', [v - 32 for v in lo], [v + 32 for v in hi])
     mid = [(a + b) / 2 for a, b in zip(lo, hi)]
     s = min(players + enemies, key=lambda s: math.dist((s['x'], s['y']), mid[:2]))         # a spot that surely stands on a floor
     far = max(math.dist((s['x'], s['y']), (x, y)) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]))
-    L += simple_actor('Pylon', 'Navigation', s['x'], s['y'], s['z'] + 50, 0, ['ExpansionRadius=%f' % data.get('nav', min(7000, far + 200))]
+    areas = [(s['x'], s['y'], s['z'] + 50, ['ExpansionRadius=%f' % data.get('nav', min(7000, far + 200))])]
+    if data.get('stock'):
+        areas = []
+        for n, (a, b, at) in enumerate(walk_areas([(q['x'], q['y'], q['z']) for q in players + enemies + of('point')], data.get('floors', []))):
+            t = volume('TriggerVolume', 'WalkArea%d' % n, a, b); L += t[:-1] + ['         bCollideActors=False'] + t[-1:]
+            areas += [(*q[:2], q[2] + 50, ["ExpansionVolumes(0)=TriggerVolume'WalkArea%d'" % n]) for q in at]
+    for n, (x, y, z, room) in enumerate(areas):
+        L += simple_actor('Pylon', 'Navigation' + (str(n) if n else ''), x, y, z, 0, room
                       + ["OnBuild_EnableCollisionForThese(%d)=BlockingVolume'%s'" % k for k in enumerate(helpers)]
                       + ["OnBuild_DisableCollisionForThese(%d)=InterpActor'%s'" % k for k in enumerate(leaves)])      # closed doors must not cut the walkways
     L += ['   End Level', 'Begin Surface', 'End Surface', 'End Map', '']
     with open(os.path.join(WORK, MAP + '.t3d'), 'w', newline='\r\n') as f:
         f.write('\n'.join(L))
+    portions(L)
     return dict(pieces=len(solids), objects=len(props), lights=len(data['lights']), players=len(players), enemies=len(enemies), patrols=len(patrols.routes(data)), weapons=len(data.get('weapons', [])), sliding_doors=len(data.get('slideDoors', [])), objectives=len((data.get('mission') or {}).get('goals', [])), cover=len(cover), skies=int(bool(data.get('sky'))))
 
 
 if __name__ == '__main__':
     data = json.load(open(os.path.join(WORK, MAP + '.json'), encoding='utf-8'))
-    lib = {m['id']: m for m in json.load(open(os.path.join(base.ROOT, 'mapmaker/web/assets/assets.json')))['models']}
-    for f in (MAP, DOORS, SPAWNS, BASE):                     # our own earlier build
+    library = json.load(open(os.path.join(base.ROOT, 'mapmaker/web/assets/assets.json'))); lib = {m['id']: m for m in library['models']}
+    for f in (MAP, DOORS, SPAWNS, MORE, BASE):                     # our own earlier build
         if os.path.exists(os.path.join(MAPS, f + '.umap')):
             os.remove(os.path.join(MAPS, f + '.umap'))
-    counts = make_t3d(data, lib)
-    make_base()
+    counts = make_t3d(data, lib, library.get('materials', {}))
     types = data.get('doorTypes', {})                         # the hinged ones; sliding doors are in data['slideDoors']
-    counts['doors'] = make_doors([i for i in data['items'] if i['type'] == 'door' and i.get('kind', 'Plywood') in {'Plywood', *types}], types)
+    doors = [i for i in data['items'] if i['type'] == 'door' and i.get('kind', 'Plywood') in {'Plywood', *types}]
+    parts = [doors[k:k + PER_LAYER] for k in range(0, len(doors), PER_LAYER)] or [[]]
+    if len(parts) > 3 or len(parts) > 2 and len(MORE) != len(MORE_WAS): raise SystemExit('too many hinged doors for this map name')
+    make_base(len(parts) > 2)
     base.make_empty(SPAWNS)
+    counts['doors'] = sum(make_doors(l, types, f) for l, f in zip(parts, (DOORS, SPAWNS, MORE)))
     base.MAP = MAP
     from make_coop_room import make_commands
     import make_coop_room
     make_coop_room.MAP = MAP
     make_commands()
+    parts = len(glob.glob(os.path.join(WORK, MAP + '-part*.t3d')))
+    if parts:
+        f = os.path.join(WORK, MAP + '-build.txt'); L = open(f).read().split('\n'); one = L[0]; assert one.startswith('MAP IMPORTADD')
+        open(f, 'w').write('\n'.join([x for n in range(parts) for x in (one.replace('.t3d', '-part%d.t3d' % n),)] + L[1:]))
     if counts['doors'] and not data.get('nolight'):          # the light on the doors is baked into the door layer, so that must be saved too
         for e in (base_map := Package(os.path.join(MAPS, BASE + '.umap'))).exports:
             layer = base_map.cls(e).startswith('LevelStreaming') and {q[0]: q[3] for q in base_map.props(e)}.get('PackageName')

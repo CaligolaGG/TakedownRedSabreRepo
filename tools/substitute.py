@@ -28,7 +28,10 @@ BY_HAND = {'PT_Props_ExitSignGreen': {0: ('chrome', (.3, .3, .3)), 1: ('paint', 
            'PT_Props_FireAlarm': {0: ('paint', (.5, .02, .02)), 1: ('stock', GLASS)}, 'TD04_TrackLight_Track': {0: ('paint', (.7, .7, .7))},
            'PT_Props_SM_LightFixtureAccent': {0: ('chrome', (.3, .3, .3)), 1: ('stock', TUBE)}, 'PT_Props_Arch_SM_LobbyDoor': {3: ('stock', GLASS)},
            'PT_Props_Arch_SM_ElevEntry': {2: ('chrome', (.2, .2, .2))}, 'TD05_R_square_1dr_m': {4: ('paint', (.02, .02, .02))},
-           'PT_Props_Arch_SM_LobDesk': {1: ('paint', (.05, .05, .05))}, 'TD05_Dummie_Enemy02': {2: ('paint', (.06, .07, .05)), 3: ('paint', (.06, .07, .05))}}
+           'PT_Props_Arch_SM_LobDesk': {1: ('paint', (.05, .05, .05))}, 'TD05_Dummie_Enemy02': {2: ('paint', (.06, .07, .05)), 3: ('paint', (.06, .07, .05))},
+           'TD_SM_PictureFrame02': {1: ('paint', (.02, .02, .02))}, 'PT_Props_Arch_SM_ServerRm': {4: ('paint', (.5, .5, .5))}, 'PT_Props_Arch_SM_StairWallsTest': {3: ('paint', (.5, .5, .5))},
+           'TD1_SM_LightFloor01': {0: ('chrome', (.4, .4, .4))}, 'TD_1_GirderCraneHook': {0: ('paint', (.55, .38, .02))}, 'TD_1_GirderCraneHook2': {0: ('paint', (.55, .38, .02))},
+           'TD_1_Props_SM_Elevator': {4: ('paint', (.3, .3, .3))}, 'TD_2_Prop_DoorLrg': {2: ('paint', (.4, .4, .4))}, 'TD-3_SM_ExitSign': {2: ('glow', (.02, .95, .07))}}
 # Rooms and shells that only fit their own map: your own rooms do that job better.
 NOT_NEEDED = re.compile(r'Arch_SM_(Airlock|Hall|Lab|Lob(Walls|Clg|Col)|Office|Mech|Gar|Roof|Bldg|Server|Stair)|Garage_SM_(Walls|Floor|Clg|Curb|Arch|Beams|ColGroup)|TD05_wall0|Garage_(Hall|Entrance)|ConfCeiling|CeilingPanel|ClgTile|dropclg', re.I)
 
@@ -104,11 +107,12 @@ def material_refs(p, e):
 
 def detach():
     import export_assets as X
-    done = 0
+    import stock_maps
+    done, whole = 0, stock_maps.used()[0]       # the game's own maps, opened in the map maker, need all their pieces
     for name, where, loc, data, _ in A.scan():
         if loc is None: continue
         key = A.full_name(loc); secs = data[3][0]
-        if X.SKIP.search(key) or NOT_NEEDED.search(key) or key in DETACHED: continue
+        if key in DETACHED or key.lower() not in whole and (X.SKIP.search(key) or NOT_NEEDED.search(key)): continue
         mats = surfaces(*loc, secs); bad = [k for k, m in enumerate(mats) if m is None or not A.material(m)['ok']]
         if not bad: continue
         p = fm.package(loc[0]); levels = material_refs(p, p.exports[loc[1]]); at = levels[0]; raw = open(fm.FILES[loc[0]], 'rb').read()

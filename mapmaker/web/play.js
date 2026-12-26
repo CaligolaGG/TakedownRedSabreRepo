@@ -22,15 +22,21 @@ export async function buildWorld(map) {
   const scene = new THREE.Scene(), pieces = [], doors = [], enemies = [], goals = []; scene.background = G.SKIES[map.sky] ? S.sky(map.sky) : new THREE.Color(0x05070a);
   const cache = new Map();
   for (const b of G.solids(map.items)) {
-    const m = S.solidMesh(b); m.updateMatrixWorld(); m.matrixAutoUpdate = false; scene.add(m);
+    const m = S.solidMesh(b); m.updateMatrixWorld(); m.matrixAutoUpdate = false; if (b.mat !== 'Invisible') scene.add(m);
     pieces.push({ pos: m.geometry.attributes.position.array, idx: m.geometry.index.array, matrix: m.matrixWorld });
   }
+  // Equal objects are drawn in one go, which keeps the big maps of the game fluent. Mirrored ones need a group of their own.
+  const sets = new Map(), flip = new THREE.Matrix4().makeScale(-1, 1, 1);
+  await Promise.all([...new Set(map.items.filter(i => i.type === 'prop').map(i => i.model))].map(S.model));
+  for (const it of map.items) if (it.type === 'prop') {
+    const m = await S.model(it.model); if (!m) continue; const at = S.matrix(it), mirror = at.determinant() < 0, k = it.model + mirror + JSON.stringify(it.mats || 0);
+    if (!sets.has(k)) sets.set(k, { m, it, mirror, list: [] }); sets.get(k).list.push(at); if (m.solid && !it.thru) pieces.push({ ...m.solid, matrix: at });
+  }
+  for (const { m, it, mirror, list } of sets.values()) {
+    const o = new THREE.InstancedMesh(m.g, S.matsOf(it, m), list.length); list.forEach((q, i) => o.setMatrixAt(i, mirror ? flip.clone().multiply(q) : q)); if (mirror) { o.matrixAutoUpdate = false; o.matrix.copy(flip); } o.userData.shared = true; scene.add(o);
+  }
   for (const it of map.items) {
-    if (it.type === 'prop') {
-      const m = await S.model(it.model); if (!m) continue;
-      const o = new THREE.Mesh(m.g, m.mats); o.matrixAutoUpdate = false; o.matrix.copy(S.matrix(it)); scene.add(o);
-      if (m.solid) pieces.push({ ...m.solid, matrix: o.matrix });
-    } else if (it.type === 'goal' && G.GOALS[it.kind]) {
+    if (it.type === 'goal' && G.GOALS[it.kind]) {
       const k = G.GOALS[it.kind], g = await S.goal(it); g.position.copy(V(it.x, it.y, it.z)); g.rotation.y = -(it.yaw || 0) * Math.PI / 180; if (it.kind === 'Extract') { g.scale.set(it.r || 200, 60, it.r || 200); g.visible = false; }
       scene.add(g); g.updateMatrixWorld(true); for (const q of g.userData.parts) if (q.solid) pieces.push({ ...q.solid, matrix: q.mesh.matrixWorld });
       goals.push({ it, k, g, parts: g.userData.parts, at: k.at && G.goalSpot(it), need: G.goalTime(it), t: 0, done: false });

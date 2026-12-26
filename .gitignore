@@ -6,6 +6,7 @@
 /mapmaker/web/assets/
 /mapmaker/web/assets.new/
 /mapmaker/web/skies/
+/mapmaker/web/stock/
 *.umap
 *.upk
 *.u
@@ -18,6 +19,7 @@
 !/work/ai/*.py
 !/work/ai/*.mjs
 !/work/ai/*.ps1
+!/work/ai/*.sh
 !/work/ai/steps-*.txt
 !/work/ai/coop-*.txt
 *.log
@@ -26,6 +28,8 @@ __pycache__/
 # Your own maps stay on your PC. To share one: git add -f mapmaker\maps\<name>.json
 /mapmaker/maps/*
 !/mapmaker/maps/Demo.json
+!/mapmaker/maps/Office_AI.json
+!/mapmaker/maps/Depot_AI.json
 
 .vs/
 .vscode/

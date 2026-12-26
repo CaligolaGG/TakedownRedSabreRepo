@@ -1,0 +1,63 @@
+0 key Down
+0.2 key Down
+0.2 key Right
+0.2 key Up
+0.2 key Up
+0.2 key Enter
+0.2 key Up
+0.3 key Up
+0.2 key Up
+0.2 key Up
+0.2 key Up
+0.2 key Up
+0.2 key Up
+0.2 key Up
+0.2 key Up
+0.2 key Up
+0.2 key Up
+0.2 key Up
+0.3 shot
+0.2 key Enter
+0.3 shot
+0.2 key Up
+0.2 key Up
+0.2 key Up
+0.2 key Up
+0.2 key Enter
+22 God | Invisible true | getall TDEnemyPawn_Light Health | getall TDEnemyPawn_Medium Health | getall TDEnemyPawn_Heavy Health
+0.3 shot
+0.3 key F2
+0.4 shot
+0.2 key Up
+0.2 key Up
+0.2 key Up
+0.2 key Enter
+6 shot
+0.3 key Up
+0.2 key Up
+0.2 key Up
+0.2 key Enter
+0.15 key Back
+0.15 key Back
+0.15 key Back
+0.15 key Back
+0.15 key Back
+0.15 key Back
+0.15 key Back
+0.15 key Back
+0.15 key Back
+0.15 key Back
+0.15 key Back
+0.15 key Back
+0.2 key 1
+0.2 key 2
+0.2 key 7
+0.2 key Period
+0.2 key 0
+0.2 key Period
+0.2 key 0
+0.2 key Period
+0.2 key 9
+0.3 key Enter
+2 shot
+25 shot

@@ -164,8 +164,8 @@ def make_t3d():
 
 def make_commands():
     lines = ['MAP IMPORTADD FILE="%s"' % os.path.join(WORK, MAP + '.t3d'),
-             '@IDLE 600', 'MAP REBUILD', '@IDLE 600', 'BUILDPATHS', '@WAIT 2', '@IDLE 1500', 'BUILDLIGHTING', '@CLICK Lighting Build Options|OK',
-             '@WAITLOG 3000 Lightmap texture memory', '@IDLE 600',
+             '@IDLE 600', 'MAP REBUILD', '@IDLE 600', 'BUILDPATHS', '@WAITLOG 5400 Navigation mesh built successfully', '@IDLE 1500', 'BUILDLIGHTING', '@CLICK Lighting Build Options|OK',
+             '@WAITLOG 10800 Lightmap texture memory', '@IDLE 600',
              '@SAVEAS ' + os.path.join(MAPS, MAP + '.umap')]
     with open(os.path.join(WORK, MAP + '-build.txt'), 'w') as f:
         f.write('\n'.join(lines) + '\n')

@@ -1,7 +1,7 @@
 # Watches how enemies move in a built map: starts the game in a window, runs console commands from a steps file and logs every enemy's position.
 # usage: ai-test.ps1 -Map AITest -Steps work\ai\steps.txt      each line: <seconds to wait first> <commands, separated by |>;  "shot" takes a picture
 # Run it from the Terminal panel, or the game cannot find Steam. The result is work\ai\<Map>.log; read it with tools\ai_report.py.
-param([Parameter(Mandatory)][string]$Map, [Parameter(Mandatory)][string]$Steps, [int]$Load = 21)
+param([Parameter(Mandatory)][string]$Map, [Parameter(Mandatory)][string]$Steps, [int]$Load = 21, [string]$Url)      # -Url: start with this address instead, for example the main menu
 $root = Split-Path $PSScriptRoot; $doc = "$env:USERPROFILE\Documents\My Games\UnrealEngine3\TakedownGame"; $cfg = "$root\game\TakedownGame\Config"; $bin = "$root\game\Binaries\Win64"
 if (Get-Process 'TakedownGame-Win64-Shipping' -ErrorAction SilentlyContinue) { 'The game is already running. Close it first.'; exit 2 }
 Add-Type -AssemblyName System.Drawing
@@ -12,6 +12,13 @@ public class Win{ public struct R{public int L,T,Rt,B;}
 [DllImport("user32.dll")]public static extern bool PrintWindow(IntPtr h,IntPtr dc,uint f);
 [DllImport("user32.dll")]public static extern bool SetProcessDPIAware();
 [DllImport("user32.dll")]public static extern bool ShowWindow(IntPtr h,int c);
+public struct P{public int X,Y;}
+[DllImport("user32.dll")]public static extern bool ClientToScreen(IntPtr h,ref P p);
+[DllImport("user32.dll")]public static extern bool SetForegroundWindow(IntPtr h);
+[DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")]public static extern void keybd_event(byte k,byte scan,uint flags,UIntPtr x);
+[DllImport("user32.dll")]public static extern bool SetCursorPos(int x,int y);
+[DllImport("user32.dll")]public static extern void mouse_event(uint f,int x,int y,uint d,UIntPtr e);
 [DllImport("user32.dll")]public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);}
 "@
 [void][Win]::SetProcessDPIAware()
@@ -24,14 +31,15 @@ $t = $t -replace '(?m)^\[GameFramework\.DebugCameraInput\]', "Bindings=(Name=`"F
 $t = [IO.File]::ReadAllText("$doc\Config\TakedownEngine.ini", $enc)
 $t = $t -replace '(?m)^\+?Suppress=(TD|Takedown|BlockedMove|MoveToGoal|MoveToEnemy|AINoise|Context|PercentTravel|DevNavMesh|DevPath)\w*\r?\n', ''
 [IO.File]::WriteAllText("$cfg\TDX-TestEngine.ini", $t, $enc)
-$l, $m, $h = (Get-Content "$root\mapmaker\built\$Map.txt") -split ' ' | ForEach-Object { [int]$_ }
-$game = if (Test-Path "$root\mapmaker\built\$Map.game") { (Get-Content "$root\mapmaker\built\$Map.game" -TotalCount 1).Trim() } else { 'TDTangoHuntGame' }
-& "$PSScriptRoot\solo-settings.ps1" -Light $l, $l, $l -Medium $m, $m, $m -Heavy $h, $h, $h
+if (-not $Url) {
+    $game = if (Test-Path "$root\mapmaker\built\$Map.game") { (Get-Content "$root\mapmaker\built\$Map.game" -TotalCount 1).Trim() } else { 'TDTangoHuntGame' }
+    $Url = "TDX_$Map`?Game=TakedownGame.$game`?Difficulty=0?Mutator=TDXMenu.TDXMutator"
+}
+& "$PSScriptRoot\menu-list.ps1"
 $backup = "$root\work\config-backup-$(Get-Date -Format yyyyMMdd-HHmmss)"; Copy-Item "$doc\Config" $backup -Recurse
 $c = $null; $n = 0; Remove-Item "$doc\Config\TDX-Test*.ini"      # the game's own copies of our test settings, or it would keep using old ones
 try {
-    $c = Start-Process "$bin\TakedownGame-Win64-Shipping.exe" -WorkingDirectory $bin -PassThru -ArgumentList "TDX_$Map`?Game=TakedownGame.$game`?Difficulty=0",
-        "-GAMEINI=$cfg\TDX-SoloGame.ini", "-INPUTINI=$cfg\TDX-TestInput.ini", "-ENGINEINI=$cfg\TDX-TestEngine.ini", '-windowed', '-ResX=960', '-ResY=540', '-forcelogflush'
+    $c = Start-Process "$bin\TakedownGame-Win64-Shipping.exe" -WorkingDirectory $bin -PassThru -ArgumentList $Url, "-INPUTINI=$cfg\TDX-TestInput.ini", "-ENGINEINI=$cfg\TDX-TestEngine.ini", '-windowed', '-ResX=960', '-ResY=540', '-forcelogflush'
     Start-Sleep $Load
     foreach ($line in Get-Content $Steps) {
         if ($line -notmatch '^\s*([\d.]+)\s+(.+)$') { continue }
@@ -41,6 +49,19 @@ try {
             $n++; $r = New-Object Win+R; [void][Win]::GetClientRect($c.MainWindowHandle, [ref]$r); if ($r.Rt -le 0) { [void][Win]::ShowWindow($c.MainWindowHandle, 4); Start-Sleep -Milliseconds 700; [void][Win]::GetClientRect($c.MainWindowHandle, [ref]$r) }      # minimised: bring it back
             if ($r.Rt -le 0) { 'no picture'; continue }
             $b = New-Object Drawing.Bitmap $r.Rt, $r.B; $g = [Drawing.Graphics]::FromImage($b); $dc = $g.GetHdc(); [void][Win]::PrintWindow($c.MainWindowHandle, $dc, 3); $g.ReleaseHdc($dc); $b.Save("$root\work\ai\$Map-$n.png"); continue
+        }
+        if ($do -match '^(click|move|tap) (-?\d+) (-?\d+)$') {      # real mouse, needs the window in front. click: a place in the window (960 x 540); move: by so much, once the game holds the mouse; tap 0 0: click where it is
+            $x = [int]$Matches[2]; $y = [int]$Matches[3]; $kind = $Matches[1]; $w = $c.MainWindowHandle
+            if ([Win]::GetForegroundWindow() -ne $w) { [Win]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [void][Win]::SetForegroundWindow($w); [Win]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 500 }
+            if ([Win]::GetForegroundWindow() -ne $w) { 'not in front: no mouse'; continue }
+            if ($kind -eq 'click') { $q = New-Object Win+P; $q.X = $x; $q.Y = $y; [void][Win]::ClientToScreen($w, [ref]$q); [void][Win]::SetCursorPos($q.X, $q.Y) } elseif ($kind -eq 'move') { [Win]::mouse_event(1, $x, $y, 0, [UIntPtr]::Zero) }
+            Start-Sleep -Milliseconds 300
+            if ($kind -ne 'move') { [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero) }
+            continue
+        }
+        if ($do -match '^key (\w+)$') {                      # presses one key, for the map menu
+            $v = @{ F2 = 0x71; Enter = 0x0D; Escape = 0x1B; Up = 0x26; Down = 0x28; Left = 0x25; Right = 0x27; Period = 0xBE; Back = 0x08 }[$Matches[1]]; if (-not $v) { $v = [int][char]$Matches[1] }
+            [void][Win]::PostMessage($c.MainWindowHandle, 0x100, [IntPtr]$v, [IntPtr]1); Start-Sleep -Milliseconds 120; [void][Win]::PostMessage($c.MainWindowHandle, 0x101, [IntPtr]$v, [IntPtr]0xC0000001L); continue
         }
         [IO.File]::WriteAllLines($macro, [string[]]($do -split '\s*\|\s*'), [Text.Encoding]::ASCII)
         [void][Win]::PostMessage($c.MainWindowHandle, 0x100, [IntPtr]0x76, [IntPtr]0x00410001); Start-Sleep -Milliseconds 120

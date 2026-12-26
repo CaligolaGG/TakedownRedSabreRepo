@@ -2,7 +2,7 @@
 
 Goal: make custom maps for Takedown: Red Sabre (Unreal Engine 3, 2013) with our own simple map maker, because the official level editor is too complicated for the user. **The user's main use is co-op Tango Hunt, usually alone**, sometimes with friends on our own dedicated server.
 
-Status (2026-12-26): the whole chain works. A map drawn in the browser editor becomes a lit, playable map for solo and for the server, with working doors (hinged and sliding), stairs, a sky, enemy patrols, chosen enemy weapons and mission objectives. Tested solo and with two game copies on one PC. Not tested yet: a second PC, Radmin VPN, more than two players, breaching doors.
+Status (2026-12-26): the whole chain works. A map drawn in the browser editor becomes a lit, playable map for solo and for the server, with working doors (hinged and sliding), stairs, a sky, enemy patrols, chosen enemy weapons, mission objectives and a map menu in the game (`F2`). Tested solo and with two game copies on one PC (one hosting inside the game). Not tested yet: a second PC, Radmin VPN, more than two players, breaching doors.
 
 Documents, keep them in step with changes:
 
@@ -11,30 +11,26 @@ Documents, keep them in step with changes:
 - `README.md`: for people who download the project from GitHub: what is needed, setup, where things are.
 - `CLAUDE.md`: this file, the technical notes.
 
-What to start:
+What to start. **Only these two; the user wants as few start files as possible.** Settings for playing belong in the in-game menu, not into files. Should a `.bat` for development ever be needed, its name starts with `dev-ai_`.
 
 | File | For |
 |---|---|
-| `setup.bat` | once after downloading: makes everything that is not in the repository |
 | `map-maker.bat` | the map maker |
-| `play-map.bat [name]` | playing a built map alone |
-| `play-with-friends.bat [name]` | server for a built map, plus the file for friends |
-| `play-game.bat` | our game copy, to join a server |
-| `start-lan-server.bat` | server with a stock map (Team Deathmatch) |
-| `play-coop-solo.bat`, `start-coop-server.bat`, `build-coop-room.ps1` | first co-op map `TDX_CoopRoom` (made by script, 8 enemies) |
-| `play-test-room.bat`, `start-test-room-server.bat`, `build-test-room.ps1` | first test room `TDX_TestRoom` |
+| `play.bat [map]` | the game, for everything: solo, hosting, joining, our maps, stock maps. `tools\play.ps1`; with a name straight into that map (used by the map maker's **Play in the game**) |
+
+Both call `tools\setup.ps1` first, which ends at once when everything is done (`work\setup\ready.txt` holds the checksum of the script, so a changed setup runs again).
 
 ## Map maker (`map-maker.bat`)
 
 Our own 3D editor, made for co-op Tango Hunt. It runs in the browser from a small local server (`mapmaker\server.py`, port 8377, this PC only).
 
-- `mapmaker\web\geometry.js`: the rules that turn items (rooms, walls, doors, stairs...) into plain boxes, plus the tables of doors and weapons, the routes, the build checks and limits (25 hinged doors, 3000 pieces, 8000 units from the centre). The editor, the walk-around test and the export all use it, so keep it that way. `compile()` returns everything the build needs.
+- `mapmaker\web\geometry.js`: the rules that turn items (rooms, walls, doors, stairs...) into plain boxes, plus the tables of doors and weapons, the routes, the build checks and limits (75 hinged doors, 3000 pieces, 8000 units from the centre). The editor, the walk-around test and the export all use it, so keep it that way. `compile()` returns everything the build needs.
 - `mapmaker\web\app.js` editor, `scene.js` 3D objects, `play.js` walk-around test, `selftest.js` movement checks (`(await import('./selftest.js')).run()` in the browser console).
 - Selecting several things (`app.js`): `selected` is the main one, `extra` the others, `picks()` both, `together()` also what the chosen rooms hold (`contents()`: middle inside the room, plus doors and openings in its walls; switched by "Take along"). Moving, turning, copying and deleting always act on `together()` as one rigid piece. Copies skip player spawns that merely stand in a copied room, and doors that would land on an existing one. The clipboard is in the browser's storage, so it works between maps.
 - For automated checks `window.tdx` offers `picks`, `together`, `choose`, `screen(x, y, z)` (map to screen position) and more. The test pane may not draw frames, so never rely on a redraw.
 - `mapmaker\maps\*.json` saved maps (`.bak` is the previous save). `mapmaker\built\*.txt` enemy counts of built maps.
-- `mapmaker\web\assets`: 601 models from Biolab, HQ and Killhouse plus surface pictures, written by `tools\export_assets.py` (15 s). Extracted game content: don't publish it.
-- **Build for game** saves `work\TDX_<name>.json`, then runs `tools\build-maker-map.ps1` > `build-map.ps1`: `make_maker_map.py` (source files) > editor (import, paths, light) > `navmesh.py --no-drops` > `check_map.py` > `patrols.py` (routes, weapons, sliding doors, objectives) > cooking for server and game > `check_doors.py` > `install_map.py`. Play with `play-map.bat [name]`.
+- `mapmaker\web\assets`: 1,258 models from all the game's maps plus surface pictures, written by `tools\export_assets.py` (30 s). Extracted game content: don't publish it.
+- **Build for game** saves `work\TDX_<name>.json`, then runs `tools\build-maker-map.ps1` > `build-map.ps1`: `make_maker_map.py` (source files) > editor (import, paths, light) > `navmesh.py --no-drops` > `check_map.py` > `patrols.py` (routes, weapons, sliding doors, objectives) > cooking for server and game > `check_doors.py` > `install_map.py`. Play with `play.bat`.
 - Units are Unreal's. The browser swaps Y and Z. Object positions are the middle of the underside, not the model's own origin.
 
 Facts behind it:
@@ -45,9 +41,10 @@ Facts behind it:
 - The use hint only appears when a player walks into the area. A player who spawns inside it must step out first (game quirk).
 - The real game has no jump: `JumpZ` is 0 and `Space` is "use". Movement: radius 34, height 180 (crouched 144), step 30, walk 200, run 400, sprint 600, crouch 150, sideways x0.5, backwards x0.4, gravity 750.
 - Enemies spawn once per `TDTeamPlayerStart`; a taken spot is refused, so never ask for more enemies than spawns.
-- `tools\solo-test.ps1 -Map <name> -Shots 24+31 [-UseAtSec 25]` starts a built map, optionally walks forward and presses `Space`, and takes pictures. For more, see Testing in the real game.
 - Build times: about 80 seconds without lighting, 2.5 minutes for `Demo`, 4 minutes for a room with 60 detailed objects. All objects at once (535 then) took over 10 minutes of lighting and was stopped (it loads fine unlit, without a crash).
 - The example map `Demo`: 7 rooms on 2 storeys, 6 doors of different kinds (one air lock), 9 enemies, 3 patrols, 4 chosen weapons, 3 objectives (bomb, server, hard drive). It is rebuilt for every new feature.
+- `Office_AI` (17 rooms, 20 doors, 13 enemies on 24 spawns) and `Depot_AI` (14 rooms, 16 doors, 14 enemies on 25 spawns): two storeys each, made by `work\ai\maps_ai.mjs`. Running it with `save` again overwrites changes made in the map maker.
+- Names may contain `_`, so scripts must not take `TDX_Foo_AI` for a layer of `TDX_Foo`: `build-map.ps1`, `install_map.py` and `pack-map.ps1` look for the known layer names.
 - `"nolight":1` in `work\TDX_<name>.json` skips the lighting for quick technical tests.
 
 ### Kinds of doors (tested in the real game, 2026-12-25)
@@ -59,7 +56,7 @@ Facts behind it:
 
 ### Sliding doors (tested in the real game, 2026-12-25)
 
-- Entries of `DOORS` with `slide` (`AirLock`, `SlideGlass`, `SlideSteel`): own opening size, moving parts `leaf`, fixed `frame`, distance `slide`, `sound`. They are not in the door layer and have no limit of 25. `compile()` gives `slideDoors` with final positions, and leaves them out of `doorTypes`.
+- Entries of `DOORS` with `slide` (`AirLock`, `SlideGlass`, `SlideSteel`): own opening size, moving parts `leaf`, fixed `frame`, distance `slide`, `sound`. They are not in the door layers and have no limit. `compile()` gives `slideDoors` with final positions, and leaves them out of `doorTypes`.
 - Copied from Biolab's `PT_PF_DoorSlideAirlock_Seq*` (`TD00_S_Doors`): touch event of an area > `SeqAct_Interp` Play (rate 1.3, 1 s track), "Empty" > Reverse, plus the `A_Props` sounds. The prefab of the same name in the editor's package is an older version with a use key.
 - `make_maker_map.py` `sliding_door()` places `InterpActor` `SlideLeaf_n_k`, the frame, and a `Trigger` `SlideArea_n` (radius `SENSOR` 190). `patrols.py` `slide()` writes the logic. Parts move relative to their own rotation, so `move` differs per part.
 - The leaves are listed in the pylon's `OnBuild_DisableCollisionForThese`, otherwise the closed doors cut the enemy walkways.
@@ -88,6 +85,27 @@ Facts behind it:
 - Hostages: only the two ship workers have the kneeling pose, the scientist stands like a soldier.
 - Study tools in `work\ai`: `objs.py` (which stock maps use which objective classes), `bombs.py` (all stock objectives), `graph.py <map>` (what leads to messages and results), `sounds.py`. Tests: `goals.mjs` (all kinds), `goals2.mjs [coop]` (winning, losing), steps in `steps-goals.txt`, `steps-win.txt`, `steps-lose.txt`; `recook.ps1` packs again without the editor.
 
+### The menu in the game (`F2`) and hosting (tested 2026-12-26)
+
+- Our own script code: `tools\menu\*.uc`. `tools\menu.py` compiles it with the editor's `make`, packs it (`CookPackages TDXMenu`) and copies `TDXMenu.u` to `game\TakedownGame\CookedPC` (about 25 s, only after a change; every build and the setup call it). It adds `EditPackages=TDXMenu` to the editor's settings and puts back every other script file. Compile errors: `work\menu-build.txt`.
+- **How it gets into the game:** the game loads extra script packages by name. `play.bat` starts `TakedownEntry?Mutator=TDXMenu.TDXMutator`, and `TDXMenu.Address()` adds the same to every map it starts. **This is also the way for future mods:** a mutator in its own package, added to that option (several with commas). The dedicated server can't load loose packages (tried `.u`, `.upk`, `_SF.upk`), only what is packed into a map.
+- `TDXMenu` the match side: list, rules, changing maps. One stands in every map of the map maker (`MapMenu`). `TDXHost` is the same for all other maps, created by `TDXMutator`. `TDXMenuUI` is the screen, keys and mouse: made once, it stays in the viewport's list from map to map, lets go of everything in `NotifyGameSessionEnded` and finds the next `TDXMenu` through `Attach`. `TDXScreen` only exists to reach that protected list.
+- Every map also has the menu packed inside, for friends without the loose file and for the dedicated server. **Whichever is loaded first wins.** From the main menu that is the loose one, so a changed menu needs no new maps. Starting the game directly in a map loads the map's own, maybe older one: that is why `play.bat <map>` also goes through the main menu (`[Start]` in the map list, `bStarted`). Tests that start with a map address have the same effect.
+- **Hosting:** `?Listen=1?bIsLanMatch=1`, the game itself is the server (UDP 7777). Without the second option the host checks players through Steam: two copies with the same account are refused ("Duplicate UID"), and the check could fail over a VPN. No dedicated server needed. Friends join with `open <address>`. When the host leaves, it ends for all.
+- **Rules of the match:** `TDXMenu` sets enemy counts (stored in the map; `Foes` in the address), time limit (`Mins`), and the mode the start logic waits for (`TDSeqCond_GameType` is changed at run time). So a map with objectives also runs as Tango Hunt: the objectives' events (numbered from 5000 by `goals.py`), arrows and bombs are switched off. For stock maps only the counts from the settings are scaled. `GameInfo.ServerOptions` is empty except on a dedicated server, so the mutator keeps the options.
+- **Teams** (`TDXMutator.ModifyLogin`): the game's lobby chooses teams, and nobody passes through it here. In modes against each other a new player gets the smaller team, or the match never starts; otherwise team 0.
+- Enemies that find no free spot have no body and don't count, so a map with too many stays winnable.
+- **List of maps:** `tools\menu-list.ps1` writes `game\TakedownGame\Localization\INT\TDXMaps.int`, read with `Localize()`: maps and the host's own address (Radmin `26.*`, home network). Stock maps and their modes are in `TDXMenu`'s defaults.
+- What the player chose last and friends' addresses: `TakedownTDX.ini` in the player's settings folder (`config(TDX)`, written by the game).
+- **Network:** a host refuses players if one of its packages is unknown to their game ("Downloading package failed"). So `TDXMenu.upkg` marks the package `ServerSideOnly`, and nothing of it is sent over the network: the host's answer (current map, next map, message, list in pages of 8) travels in the unused text `TDGameReplicationInfo.sMapVariant`, players' choices in the engine message `mutate tdx ...`. The actor needs `RemoteRole=ROLE_SimulatedProxy` in its defaults, or it sleeps on the players' PCs; the host sets it to `ROLE_None`.
+- Changing maps: `ServerTravel` when hosting, `open` alone. After a round the menu replaces the game's own 5 seconds by 25.
+- `Interaction.PostRender` is never called in this game; drawing works through `HUD.AddPostRenderedActor` with `bShowOverlays`, also in the main menu. The game's own (Flash) screens lie on top, so `Fit()` shrinks them. When joining fails, the game makes a new main menu (`MainSeen`). In UnrealScript a variable called `Left` hides the function `Left()`, and `Do` is a reserved word.
+- `play.ps1` starts Steam if it is off. **Test with Steam on:** without it the game runs too, but as "Player", in English, and hosting behaves differently.
+- The game's start movies take 17 s; the menu appears after them.
+- `share\TDX_Maps.zip` (`tools\pack-map.ps1`, brought up to date by every `play.bat`): maps, `TDXMenu.u`, a map list without our address, and `play.bat`, which also works in a friend's game folder.
+- Tests: `ai-test.ps1` and `coop-test.ps1` know `key F2`, `key Enter`..., `ai-test.ps1` also `click x y` and `move x y`. Steps: `steps-play.txt`, `steps-play2.txt` (stock map, back to the main menu), `steps-join.txt` (nobody there), `steps-mouse.txt`, `coop-play.txt` (hosting, joining, changing the map), `coop-versus.txt`, `coop-versus2.txt` (against each other), `all-stock.ps1` (every stock map), `play-check.ps1` (the real `play.bat`; `-Bat` for a friend's folder). Start in the main menu with `-Url "TakedownEntry?Mutator=TDXMenu.TDXMutator" -Load 23`. `python work\ai\pics.py <name>` puts the pictures side by side. The scripts put the player's settings back afterwards.
+- `work\ai\wait-free.sh` waits until nobody uses editor, game or server; `menu-round.sh <map>...` packs maps again.
+
 ### Models whose materials the game has no shaders for
 
 - 37 of them (HQ desk and table, server cabinet, reception desk, fume hood, elevator, signs, lamps...) work through `tools\substitute.py`: it cuts the link to the unusable material in **our editor copy** (4 bytes per surface, log in `work\original-mesh-materials.json`, `--restore` undoes it), and `make_maker_map.py` gives each placed object one of our own materials (`TDXS_*`): same color or picture, on a base the game accepts. Such objects are forced to their first detail level.
@@ -103,7 +121,7 @@ Enemies open doors in all four directions (by touching the use area), walk betwe
 - **Stairs:** the editor's walkway mesh was a patchwork on steps. `make_maker_map.py` adds helper shapes (a slope and side guards, `StairHelp*`) that collide only while the walkways are built (`OnBuild_EnableCollisionForThese` of the Pylon); they do nothing in the game.
 - **"Drop down" shortcuts:** the editor adds them at every open floor edge. Enemies choose them but never jump and freeze at the edge. `navmesh.py --no-drops` closes them in every build, so enemies always take the stairs.
 - **Doors at 0 degrees never opened, for anyone:** no stock door facing that way has a complete trigger shape (a small `BrushComponent`, 76 or 144 bytes, is empty; 881 is good). They now use the shape of the opposite direction, and `check_doors.py` checks the size.
-- **Enemy counts:** the game keeps its own copy of any `-GAMEINI`, `-INPUTINI` or `-ENGINEINI` file in the player's Documents config, by file name, and never refreshes it. So `solo-settings.ps1` writes `TDX-SoloGame.ini` there too. Before that, every map got 5+2+1 enemies.
+- **Settings files:** the game keeps its own copy of any `-GAMEINI`, `-INPUTINI` or `-ENGINEINI` file in the player's Documents config, by file name, and never refreshes it. `play.bat` uses none of them, so weapons and settings are the same as in the Steam game. Enemy counts come from our menu.
 - Stock behaviour, not a fault: enemies without a route stand still until they see or hear something. They hear badly through walls, go to a noise only within 1200 units, and often walk just part of the way.
 - `check_map.py` reports how many enemies can walk to the players and names those who can't, and route points an enemy can't reach (`NOTE:`). It counts walkable areas, so very simple maps pass too. The editor blocks doors turned the wrong way for their wall and warns about spawns that touch an object (an enemy on a desk stays there).
 
@@ -123,32 +141,47 @@ Enemies open doors in all four directions (by touching the use area), walk betwe
 - Like routes, a weapon belongs to the spawn, so light, medium and heavy enemies can get it.
 - Test: `node work\ai\weapons.mjs [names]` makes a room with every weapon; `python work\ai\arms.py AITest` compares what each enemy holds with what was asked.
 
+### The game's own maps as editable maps
+
+- **Open** offers 12 of them. `tools\stock_maps.py` (30 s) reads the cooked maps of `game\` and writes `mapmaker\web\stock\<name>.json` and `index.json`: ordinary map files, plus `stock` (which map it was), `levels` (floor heights, used instead of 352-unit storeys), `cover` (the stock `CoverLink`s) and `bounds` (where good light is calculated). Game content: not in the repository.
+- The stock maps hardly contain drawn geometry: nearly everything is a `StaticMeshActor`, so each becomes a `prop`. Actors made from prefabs keep only what differs: `props()` follows the archetype (export field 5).
+- Extra fields of a prop: `mats` (surfaces given to this one object, looked up in `assets.json` > `materials`), `thru` (no collision), `noshadow`. Lights can have `spot`, `inner`, `yaw`, `pitch`. A block with the surface `Invisible` becomes a `BlockingVolume`.
+- Doors: recognized by their leaf model and turned into door items; the stock mechanism opens to one side only, so some swing the other way. `bare` leaves out the frame of an air lock.
+- **75 hinged doors:** three copies of the door layer. The second takes the place of the empty spawn layer, the third that of `TD05A_S_AmbientAudio`, whose name must be exactly 20 characters, hence the short map names above 50 doors.
+- Not possible: Hold (TD08), the editor has only a quarter of its models. Left out: decals, emitters, fog, sounds, water, missions.
+- `substitute.py` was run for all these models too (119 more), and `export_assets.py` now exports the models of all maps. Pieces that only make sense in their own map have no `maps` and stay out of the Objects list.
+- **Import in portions** (`portions()`): for every actor the editor copies all the T3D text that is still to come. Radar Base in one file took 8 minutes and 42 GB of memory, in portions seconds. More than about 500 selected actors make the editor ask a question before the next import, which then silently does nothing: hence at most 450 per portion. A material that nothing uses yet is lost between portions, so the first portion has one user of each.
+- **Walkways:** a pylon can handle about 65,000 points, too few for a big map. `walk_areas()` splits it into boxes of 4,200 units (`ExpansionVolumes`) with several pylons each; a pylon on a floor that is done adds nothing. About 250 pylons crashed the editor, so there are at most about 130. Their spots are the spawns and `floors`, a grid of floor points from the map's geometry: without them a floor that spans two boxes was cut off. `navmesh.Whole` joins the pylons' meshes (`FNavMeshCrossPylonEdge`, 92 bytes). `python work\ai\areas.py <map>` shows what is connected.
+- The editor answers while it works out walkways. The build waits for "Navigation mesh built successfully" in the log, or it saves half a mesh.
+- **Light:** at full quality even the Killhouse needs about 45 minutes. `fastLight` in the map sets the editor's `QualityLevel` to 0 (`build-map.ps1`): 4 minutes, and it looks good. On by default in these maps, a switch in the Map tab for all.
+- Two editors at the same time get stuck at the start. Never run two builds at once.
+- Tests: `node work\ai\stock.mjs Breach [nolight]`, then `tools\build-maker-map.ps1 -Name StkBreach`, steps in `work\ai\steps-stock-breach.txt`.
+
 ### Testing in the real game
 
 Start these from the Terminal panel, one at a time (the game must not be running, and not during a build).
 
-- `tools\ai-test.ps1 -Map <name> -Steps <file>` starts a built map, sends console commands without needing the focus (F7 runs a command file in `game\Binaries`), takes pictures (`shot`) and logs every pawn to `work\ai\<name>.log`. `tools\coop-test.ps1` does the same with a server and two players; its steps must begin with `0 1 open 127.0.0.1` and `1 2 open 127.0.0.1`.
+- `tools\ai-test.ps1 -Map <name> -Steps <file>` starts a built map, sends console commands without needing the focus (F7 runs a command file in `game\Binaries`), takes pictures (`shot`) and logs every pawn to `work\ai\<name>.log`. `tools\coop-test.ps1` does the same with two players: copy 1 starts with `-Url` (add `?Listen=1`, or start in the main menu), copy 2 in the main menu.
 - Useful commands: `BugItGo x y z pitch yaw roll` (also turns on ghost mode; `Walk` ends it, needed for triggers), `Invisible true`, `God`, `getall <class> <property>`, `set <class> <property> <value>`. A player's own game never knows the `Weapon` of others: read `WeaponInfo` there.
 - Test rooms in `work\ai`, each written to `work\TDX_AITest.json`: `node make.mjs` (doors and stairs), then `node patrol.mjs` (adds five routes), or `node weapons.mjs` (every weapon). Build with `tools\build-maker-map.ps1 -Name AITest`, delete the `TDX_AITest*` files afterwards.
 - Reading the log: `tools\ai_report.py <name>` (moves and doors), `work\ai\tracks.py` (where everyone walked), `noise.py` (who got alarmed when), `arms.py` (weapons against what was asked). 
 
 Tried and rejected: Recast walkways (`bUseRecast`), patching `Engine.u`.
 
-## Playing with friends (tested 2026-12-25 with two game copies on one PC)
+## Playing with friends (tested 2026-12-26 with two game copies on one PC)
 
-- `play-with-friends.bat [name]` > `tools\serve-map.ps1`: writes the map's enemy counts and the map rotation into `server\TakedownGame\Config\DefaultGame.ini` (the server refreshes its own copy when that file changes), makes `share\TDX_<name>.zip` through `tools\pack-map.ps1` if it is outdated, shows the addresses, starts the server. The host plays with `play-game.bat`. Guide for people: `PLAY-OVER-INTERNET.md`.
-- Friends extract the zip into their own Steam game folder. A clean game copy plus the zip joined without problems. The game never downloads maps; without the file `open` does nothing and shows no message, although the server counts the player. Every build has new IDs, so friends need the new zip.
-- Works: two players in `TDX_Demo`, 9 enemies, doors, patrols and enemy weapons in step for both, after a lost match the map restarts and both players rejoin by themselves.
-- A click into the server's black window freezes the server (title "Seleziona"/"Select"); `Esc` continues. Clients then wait and give up.
+- One player hosts inside the game, see "The menu in the game". Guide for people: `PLAY-OVER-INTERNET.md`.
+- Friends extract `share\TDX_Maps.zip` into their own Steam game folder. The game never downloads maps; without the file joining does nothing. Every build has new IDs, so friends need the new zip.
+- Works: two players in our maps and in a stock map, doors, patrols and enemy weapons in step for both, changing maps together.
 - Not tested: a second PC, Radmin VPN, more than two players, joining with an older version of a map.
-- `tools\coop-test.ps1 -Map <name> -Steps <file> -Clients 2 [-Game <folder>]` automates this (Terminal panel; it brings a game window to the front for "forward" steps). The main menu swallows the test key, so the copies start in a stock map and join from there.
+- **Dedicated server, only a fallback now:** `tools\serve-map.ps1 -Name <map>` runs a map without a player on this PC. A click into its black window freezes it (title "Seleziona"/"Select"); `Esc` continues. The build still packs the server version of every map.
 
 ## Repository and setup
 
 - GitHub, **public**: https://github.com/CaligolaGG/TakedownRedSabreRepo. It holds only our own work. Nothing from the game may go in: no maps, packages, extracted models, sky photographs, `script-src`, zips for friends. `.gitignore` keeps them out; check `git status` before adding anything with `-f`.
-- `setup.bat` > `tools\setup.ps1` makes the rest from the user's Steam copy: copies `game\`, `server\`, `editor\`, sets the editor's settings (`Set-EditorSettings`), unpacks the shader file, then `align_packages.py`, `substitute.py`, `export_assets.py`, `draft_skies.py`, and the template `TDX_TemplateCoop` in a first editor run. Finished steps are marked in `work\setup\*.done`. **Any new change to our copies must also go into this script**, or it is missing for everyone else.
+- `tools\setup.ps1` (called by both `.bat` files) makes the rest from the user's Steam copy: copies `game\`, `server\`, `editor\`, sets the editor's settings (`Set-EditorSettings`), unpacks the shader file, then `align_packages.py`, `substitute.py`, `export_assets.py`, `draft_skies.py`, and the template `TDX_TemplateCoop` in a first editor run. Finished steps are marked in `work\setup\*.done`. **Any new change to our copies must also go into this script**, or it is missing for everyone else.
 - `draft_skies.py` draws stand-ins for the sky pictures of the editor; real ones on this PC are never replaced.
-- Maps in `mapmaker\maps` are ignored except `Demo.json`.
+- Maps in `mapmaker\maps` are ignored except `Demo.json`, `Office_AI.json` and `Depot_AI.json`.
 - The project path must not contain spaces.
 
 ## Folder rules
@@ -170,7 +203,7 @@ Tried and rejected: Recast walkways (`bUseRecast`), patching `Engine.u`.
 | Game (our working copy, holds custom maps) | `game\` |
 | Dedicated Server (Steam original, app 261020) | `C:\Program Files (x86)\Steam\steamapps\common\Takedown Red Sabre Dedicated Server` |
 | **Dedicated Server (our working copy)** | `server\` in this project. Maps: `server\TakedownGame\CookedPCServer`. Log: `server\TakedownGame\Logs\Launch.log` |
-| Maps of the map maker | `mapmaker\maps\<name>.json`. Files for friends: `share\TDX_<name>.zip` |
+| Maps of the map maker | `mapmaker\maps\<name>.json`. File for friends: `share\TDX_Maps.zip` |
 
 ## Facts checked on this machine
 
@@ -188,27 +221,27 @@ Tried and rejected: Recast walkways (`bUseRecast`), patching `Engine.u`.
 
 Simple map maker > T3D text > official editor imports and builds it > cooker produces the game version (`.umap`, for every player) and the server version (`.upk`). Writing cooked files from scratch is not recommended: it means recreating cooking, lighting, collision and navigation.
 
-The basic steps, as in `build-test-room.ps1` (about a minute). The map maker adds more, see Map maker:
+The basic steps, as in the first test room, `tools\build-map.ps1 -Map TDX_TestRoom -Generator make_test_room.py -Wrapper TDX_Wrapper` (about a minute). The map maker adds more, see Map maker:
 
 1. `tools\make_test_room.py` writes the source files. The room is T3D text (brushes, lights). The wrapper `TDX_Wrapper.umap` is a patched copy of stock `TD05PvP_KillHouse`, kept for its Kismet: it streams the mode layers, stops the loading movie and starts the match. Layer names are patched in the name table and must keep the same length. Spawn layers are stock layers with new positions.
 2. `tools\build-in-editor.ps1` + `tools\ued-exec.ps1` open the editor and send commands to its status bar command box: clear the wrapper, `MAP IMPORTADD`, `MAP REBUILD`, Save As.
 3. `TakedownGame.com CookPackages <map> -platform=PC` and `-platform=PCServer` (7 to 20 s each).
 4. `tools\install_map.py` checks the result and copies it into `game\` and `server\`.
 
-Then `start-test-room-server.bat`, `play-test-room.bat`, and `open 127.0.0.1` in the console. `tools\upk.py` inspects any package.
+`tools\upk.py` inspects any package.
 
-Co-op map: `build-coop-room.ps1` does the same for `TDX_CoopRoom` with `tools\make_coop_room.py` (about 90 s; both build scripts share `tools\build-map.ps1`). Play alone with `play-coop-solo.bat` (no server or console). With friends: `start-coop-server.bat`. `tools\solo-test.ps1` starts the solo launcher and saves pictures to `work\`; run it from the Terminal panel.
+First co-op map: `tools\build-map.ps1 -Map TDX_CoopRoom -Generator make_coop_room.py -Wrapper TDX_WrapperCoop -Template TDX_TemplateCoop` (about 90 s). It is in the menu if it was built ("First co-op room"). `TDX_TestRoom` is not: it can only run on a dedicated server ("Could not find a starting spot" when hosted in the game).
 
 Tango Hunt needs:
 
 - Wrapper `TD052_KillHouse_TH`. Its Kismet starts at once when solo; on a dedicated server it waits until a player has joined, so an empty server has 0 enemies.
 - Spawn layer: `TDPlayerStart` with `InsertionTag` InsertionA or InsertionB for players, `TDTeamPlayerStart` with `bDefenderSpot=True` for enemies. Provide both A and B, or players can appear among the enemies.
 - A `Pylon` standing on the floor plus `BUILDPATHS` for enemy navigation, and `CoverLink` actors for cover.
-- Enemy counts per difficulty come from config `[TakeDownGame.TDTangoHuntGame]` (stock total: 29). Ours: `tools\solo-settings.ps1` for solo, `server\TakedownGame\Config\DefaultGame.ini` for the server.
+- Enemy counts per difficulty come from config `[TakeDownGame.TDTangoHuntGame]` (stock total: 29). Ours are set by the menu, see there.
 
 Round-based modes (Team Deathmatch and so on) need at least 2 players.
 
-The game's full UnrealScript source is embedded in the editor's `Script\*.u`. An extracted copy is in `work\script-src`: read it instead of guessing. It is the developers' code, so don't publish it (not in the repository, and `setup.bat` does not make it).
+The game's full UnrealScript source is embedded in the editor's `Script\*.u`. An extracted copy is in `work\script-src`: read it instead of guessing. It is the developers' code, so don't publish it (not in the repository, and the setup does not make it).
 
 Materials (`tools\materials.py`, add new ones to `LIBRARY`):
 
@@ -240,7 +273,7 @@ Lessons:
 
 ## Dedicated server
 
-Tested: `start-lan-server.bat` starts, loads `TD05PvP_KillHouse` and listens on UDP 7777, 27015 and 14001 (LAN beacon). The user joined from the same PC by typing `open 127.0.0.1` in the game console at the main menu (`ConsoleKey=Tilde`, `TypeKey=Tab`). It writes its configs and logs inside `server\`. `Launch.log` is written in blocks, so it can lag behind. A Steam info query on 27015 got no reply with `bIsLanMatch=1`; the cause is unknown.
+Not needed for playing any more. Tested earlier: it starts, loads `TD05PvP_KillHouse` and listens on UDP 7777, 27015 and 14001 (LAN beacon). The user joined from the same PC by typing `open 127.0.0.1` in the game console at the main menu (`ConsoleKey=Tilde`, `TypeKey=Tab`). It writes its configs and logs inside `server\`. `Launch.log` is written in blocks, so it can lag behind. A Steam info query on 27015 got no reply with `bIsLanMatch=1`; the cause is unknown.
 
 The rest of this section comes from the official post and `server\README.pdf`, and is not all tested.
 
@@ -257,7 +290,7 @@ TakedownGameServer-Win32-Shipping.exe TD05_Killhouse_AttDef?MapVar=Var1?game=tak
 
 ## Open questions
 
-- Can a second PC join over Radmin VPN? As of 2026-12-25 Windows Firewall has no rule for our server program (`PLAY-OVER-INTERNET.md` tells how to add it).
+- Can a second PC join over Radmin VPN? As of 2026-12-25 Windows Firewall has no rule for our server program; hosting now needs one for our game copy (`PLAY-OVER-INTERNET.md` tells how to add it).
 - Do breaching charges work on the door kinds other than plywood?
 
 ## Cautions

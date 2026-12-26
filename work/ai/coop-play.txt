@@ -1,0 +1,51 @@
+0 1 key Down
+0.2 1 key Down
+0.2 1 key Down
+0.2 1 key Down
+0.2 1 key Enter
+0.3 1 shot
+0.2 1 key Down
+0.2 1 key Enter
+0.5 2 key Up
+0.2 2 key Up
+0.2 2 key Up
+0.2 2 key Enter
+0.5 2 key 1
+0.2 2 key 2
+0.2 2 key 7
+0.2 2 key Period
+0.2 2 key 0
+0.2 2 key Period
+0.2 2 key 0
+0.2 2 key Period
+0.2 2 key 1
+0.5 2 shot
+14 2 key Enter
+0.8 2 shot
+13 1 shot
+0.2 2 shot
+0.3 2 key F2
+0.5 1 key F2
+0.6 1 shot
+0.2 2 shot
+0.3 1 key Right
+0.3 1 key Down
+0.2 1 key Down
+0.2 1 key Down
+0.2 1 key Down
+0.2 1 key Down
+0.2 1 key Enter
+2 2 shot
+22 1 shot
+0.2 2 shot
+0.3 1 Suicide
+0.2 2 Suicide
+7 1 shot
+0 2 shot
+0.3 2 key F2
+0.3 2 key Up
+0.2 2 key Up
+0.2 2 key Up
+0.2 2 key Enter
+8 2 shot
+18 1 shot

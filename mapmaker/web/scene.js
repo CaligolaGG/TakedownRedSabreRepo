@@ -11,7 +11,7 @@ let onLoad = () => {};
 export async function loadLibrary(changed) {
   onLoad = changed;
   const a = await (await fetch('assets/assets.json')).json();
-  lib.list = a.models; lib.surfaces = a.surfaces;
+  lib.list = a.models; lib.surfaces = { ...a.surfaces, Invisible: { tex: null, size: 128 } }; lib.materials = a.materials || {};
   for (const m of a.models) lib.models.set(m.id, m);
 }
 
@@ -35,7 +35,7 @@ const surfaceMats = new Map();
 export function surface(key) {
   if (!surfaceMats.has(key)) {
     const s = lib.surfaces[key];
-    surfaceMats.set(key, new THREE.MeshLambertMaterial(s?.tex ? { map: texture(s.tex, s.grey) } : { color: 0x999999 }));
+    surfaceMats.set(key, key === 'Invisible' ? new THREE.MeshBasicMaterial({ color: 0x9a6bd0, transparent: true, opacity: .18, depthWrite: false }) : new THREE.MeshLambertMaterial(s?.tex ? { map: texture(s.tex, s.grey) } : { color: 0x999999 }));
   }
   return surfaceMats.get(key);
 }
@@ -67,6 +67,20 @@ export function solidMesh(b, mat = surface(b.mat)) {
 export const pivot = m => [(m.lo[0] + m.hi[0]) / 2, (m.lo[1] + m.hi[1]) / 2, m.lo[2]];
 export const dims = m => m.hi.map((v, i) => v - m.lo[i]);
 
+const look = m => {
+  const see = ['Translucent', 'Additive', 'Modulate'].includes(m.blend);
+  return new THREE.MeshLambertMaterial({
+    map: m.tex ? texture(m.tex) : null, color: m.color && !m.tex ? new THREE.Color(...m.color) : m.tex ? 0xffffff : see ? 0x9fb9c4 : 0x8d9297,
+    transparent: see, opacity: see ? .4 : 1, depthWrite: !see, alphaTest: m.blend === 'Masked' ? .4 : 0, side: m.two || see ? THREE.DoubleSide : THREE.FrontSide,
+  });
+};
+// Objects of the game's own maps can have other surfaces than their model: it.mats = {surface number: material}.
+const ownMats = new Map();
+export function matsOf(it, m) {
+  if (!it.mats) return m.mats;
+  return m.mats.map((d, i) => { const n = it.mats[i], q = n && lib.materials[n]; if (!q) return d; if (!ownMats.has(n)) ownMats.set(n, look(q)); return ownMats.get(n); });
+}
+
 export function model(id) {
   if (geoms.has(id)) return geoms.get(id);
   const info = lib.models.get(id);
@@ -91,13 +105,7 @@ export function model(id) {
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2)); g.setIndex(new THREE.BufferAttribute(idx, 1));
     info.mats.forEach((m, i) => g.addGroup(m.first, m.count, i));
-    const mats = info.mats.map(m => {
-      const see = ['Translucent', 'Additive', 'Modulate'].includes(m.blend);
-      return new THREE.MeshLambertMaterial({
-        map: m.tex ? texture(m.tex) : null, color: m.color && !m.tex ? new THREE.Color(...m.color) : m.tex ? 0xffffff : see ? 0x9fb9c4 : 0x8d9297,
-        transparent: see, opacity: see ? .4 : 1, depthWrite: !see, alphaTest: m.blend === 'Masked' ? .4 : 0, side: m.two || see ? THREE.DoubleSide : THREE.FrontSide,
-      });
-    });
+    const mats = info.mats.map(look);
     const solid = info.solid === 'none' ? null : info.solid === 'exact' ? { pos, idx: Uint32Array.from(ci) } : { pos: cv, idx: Uint32Array.from(ci) };
     return { g, mats, solid };
   }) : Promise.resolve(null);

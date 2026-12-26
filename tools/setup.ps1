@@ -1,5 +1,6 @@
 # Prepares a fresh download of this project: copies the three Steam programs into it and makes everything the map maker needs.
-# Started by setup.bat. Finished steps are skipped, so it can simply be started again after a problem.
+# Started by play.bat and map-maker.bat every time. When everything is done it ends at once, and after an update of this script it looks again.
+# Finished steps are skipped, so after a problem the same file can simply be started again.
 # -Steam <folder>   the "steamapps\common" folder, if it is not found by itself      -CheckOnly   only looks whether everything needed is there
 param([string]$Steam, [switch]$CheckOnly)
 $ErrorActionPreference = 'Stop'
@@ -10,6 +11,8 @@ $parts = @(
     @{ Dir = 'server'; Name = 'Takedown: Red Sabre Dedicated Server'; Id = 261020; Folder = 'Takedown Red Sabre Dedicated Server'; File = 'Binaries\Win32\TakedownGameServer-Win32-Shipping.exe'; Skip = @() }
     @{ Dir = 'editor'; Name = 'Takedown: Red Sabre Level Editor (beta)'; Id = 277000; Folder = 'Takedown Red Sabre Level Editor'; File = 'Binaries\Win64\TakedownGame.exe'; Skip = @('Binaries\DebugBinaries', 'Binaries\ActorX', 'TakedownGame\Autosaves', 'Engine\Shaders\WorkingDirectory') }
 )
+$ready = "$work\setup\ready.txt"; $me = (Get-FileHash $PSCommandPath -Algorithm MD5).Hash
+if (-not $CheckOnly -and (Test-Path $ready) -and (Get-Content $ready -TotalCount 1) -eq $me) { exit 0 }
 function Done($name) { Test-Path "$work\setup\$name.done" }
 function Set-Done($name) { Set-Content "$work\setup\$name.done" (Get-Date -Format s) }
 function Invoke-Python { & python @args; if ($LASTEXITCODE) { throw "python $(Split-Path $args[0] -Leaf) failed" } }
@@ -58,7 +61,7 @@ try {
     if ((New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($root))).AvailableFreeSpace -lt $need) { $bad += "Not enough space on the drive: $($need / 1GB) GB are needed." }
     $busy = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$root\*" })
     if ($busy) { $bad += "Close these programs of the project first: $(($busy.ProcessName | Select-Object -Unique) -join ', ')" }
-    if ($bad) { "`nPlease fix this, then start setup.bat again:"; $bad | ForEach-Object { "  - $_" }; exit 1 }
+    if ($bad) { "`nPlease fix this, then start the same file again:"; $bad | ForEach-Object { "  - $_" }; exit 1 }
     if ($CheckOnly) { '   Everything is there.'; exit 0 }
     New-Item -ItemType Directory -Force "$work\setup", "$work\swarm-cache", "$root\mapmaker\maps" | Out-Null
     Test-Python 'import numpy, PIL'
@@ -80,12 +83,13 @@ try {
     if (-not (Done 'shaders')) { Invoke-Python "$root\tools\unpack.py" "$root\game\TakedownGame\CookedPC\RefShaderCache-PC-D3D-SM3.upk" "$work\refcache-sm3.bin"; Set-Done 'shaders' }
     if (-not (Done 'packages')) {
         Invoke-Python "$root\tools\align_packages.py" | Select-Object -Last 1
-        Invoke-Python "$root\tools\substitute.py" | Select-Object -Last 1
         Set-Done 'packages'
     }
+    if (-not (Done 'models2')) { Invoke-Python "$root\tools\substitute.py" | Select-Object -Last 1; Set-Done 'models2' }      # the number goes up when older copies need it again
 
     "`n4. Taking models and pictures out of the game for the map maker"
-    if (Done 'assets') { '   already done' } else { Invoke-Python "$root\tools\export_assets.py" | Select-Object -First 1; Set-Done 'assets' }
+    if (Done 'assets2') { '   already done' } else { Invoke-Python "$root\tools\export_assets.py" | Select-Object -First 1; Set-Done 'assets2' }
+    if (Done 'stock-maps') { '   game maps: already done' } else { Invoke-Python "$root\tools\stock_maps.py" | Out-Null; Set-Done 'stock-maps'; "   the game's own maps can be opened in the map maker" }
     Invoke-Python "$root\tools\draft_skies.py"
 
     "`n5. First start of the level editor (a window opens and closes by itself: leave it alone)"
@@ -94,8 +98,10 @@ try {
         Invoke-Python "$root\tools\make_coop_room.py" --template
         powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\build-in-editor.ps1" -CommandFile "$work\TDX_TemplateCoop-build.txt" -OpenMap "$maps\TDX_WrapperCoop.umap" -OutputFile "$maps\TDX_TemplateCoop.umap" |
             Tee-Object "$work\setup\editor.txt" | Select-String '^(SAVED|NOT SAVED|ERROR)' | ForEach-Object { "   $($_.Line)" }
-        if (-not (Test-Path "$maps\TDX_TemplateCoop.umap")) { throw "The level editor did not do its job. Start it once from Steam: Steam then installs what it needs. Then run setup.bat again. Details: $work\setup\editor.txt" }
+        if (-not (Test-Path "$maps\TDX_TemplateCoop.umap")) { throw "The level editor did not do its job. Start it once from Steam: Steam then installs what it needs. Then start the same file again. Details: $work\setup\editor.txt" }
     }
     Set-EditorSettings
-    "`nREADY after $([int]((Get-Date) - $start).TotalMinutes) minutes. Start map-maker.bat, open the map Demo and click 'Build for game'."
-} catch { "`nSTOPPED: $_`nStart setup.bat again to continue from here."; exit 1 }
+    Invoke-Python "$root\tools\menu.py"
+    Set-Content $ready $me
+    "`nREADY after $([int]((Get-Date) - $start).TotalMinutes) minutes.`n"
+} catch { "`nSTOPPED: $_`nStart the same file again to continue from here."; exit 1 }

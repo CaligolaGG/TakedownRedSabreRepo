@@ -178,8 +178,9 @@ MAPS = {'Biolab': ['TD00_*.umap'], 'HQ': ['TD04_*.umap'], 'Killhouse': ['TD05*.u
 
 
 def scan():
-    """Every model used in the three maps, with the materials of its first detail level."""
-    for name, where in sorted(used_in_maps(MAPS).items()):
+    """Every model used in the game's maps, with the materials of its first detail level."""
+    import stock_maps
+    for name, where in sorted({**stock_maps.used()[0], **used_in_maps(MAPS)}.items()):
         pkg, path = name.split('.', 1)
         if pkg not in fm.FILES or path not in fm.package(pkg).byname:
             yield name, where, None, None, None; continue

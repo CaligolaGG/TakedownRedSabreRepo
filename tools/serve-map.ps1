@@ -1,4 +1,5 @@
-# Runs a map from the map maker on our own dedicated server, so that friends can join. Close the window to stop it.
+# Runs a map from the map maker on our own dedicated server. Not needed for playing: the menu in the game hosts by itself ("Friends can join").
+# Kept for a server that runs without a player on this PC. Close the window to stop it.
 param([string]$Name, [switch]$NoPackage)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot; $built = "$root\mapmaker\built"
@@ -18,7 +19,10 @@ $game = if (Test-Path "$built\$Name.game") { (Get-Content "$built\$Name.game" -T
 
 # The server reads the enemy counts, and the map to play after a match ends, from its settings file.
 $ini = "$root\server\TakedownGame\Config\DefaultGame.ini"; $enc = [Text.Encoding]::GetEncoding(1252); $in = $false
+$menu = $false
 $out = foreach ($line in [IO.File]::ReadAllLines($ini, $enc)) {
+    if ($line -match '^\[') { $menu = $line -eq '[TDXMenu.TDXMenu]' }
+    if ($menu) { continue }                                      # a section older versions wrote
     if ($line -match '^\[') { $in = $line -in '[TakeDownGame.TDTangoHuntGame]', '[TakedownGame.TDBombDisarmGame]' }      # maps with objectives run in the bomb mode
     if ($in -and $line -match '^[.+](MapRotation|(Medium|Heavy)?EnemyCounts)=|^; Enemies per') { continue }
     $line
@@ -28,18 +32,20 @@ $out = foreach ($line in [IO.File]::ReadAllLines($ini, $enc)) {
     }
 }
 if (-not ($out -match '^\+HeavyEnemyCounts=')) { throw 'Tango Hunt section not found in the server settings' }
+New-Item -ItemType Directory -Force "$root\server\TakedownGame\Localization\INT" | Out-Null
+& "$PSScriptRoot\menu-list.ps1" -Out "$root\server\TakedownGame\Localization\INT\TDXMaps.int"      # for the map menu in the game
 [IO.File]::WriteAllLines($ini, [string[]]$out, $enc)
 
 "Map: $Name, $($l + $m + $h) enemies"
 if (-not $NoPackage) {
     'Preparing the file for your friends...'
-    $zip = Get-Item (& "$PSScriptRoot\pack-map.ps1" -Name $Name)
+    $zip = Get-Item (& "$PSScriptRoot\pack-map.ps1")
     "`nFILE FOR FRIENDS (version $($zip.LastWriteTime.ToString('yyyy-MM-dd HH:mm')), $([Math]::Round($zip.Length / 1MB)) MB):`n  $($zip.FullName)"
 }
-"`nJOIN: at the game's main menu, open the console and type"
-'  you:      open 127.0.0.1     (start the game with play-game.bat)'
+"`nJOIN: start the game with play.bat, then Join a friend, and type"
+'  you:      127.0.0.1'
 foreach ($a in Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.AddressState -eq 'Preferred' -and $_.IPAddress -notmatch '^(127|169\.254)\.' }) {
-    if ($a.IPAddress -like '26.*') { "  friends:  open $($a.IPAddress)     (Radmin VPN)" } elseif ($a.InterfaceAlias -match 'Wi-?Fi|Ethernet') { "  same home network:  open $($a.IPAddress)" }
+    if ($a.IPAddress -like '26.*') { "  friends:  $($a.IPAddress)     (Radmin VPN)" } elseif ($a.InterfaceAlias -match 'Wi-?Fi|Ethernet') { "  same home network:  $($a.IPAddress)" }
 }
 "`nKeep this window and the server window open while you play. Close the server window to stop."
 $bin = "$root\server\Binaries\Win32"

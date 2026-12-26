@@ -102,7 +102,7 @@ class Package:
         self.exports = []; o = t[3]
         for _ in range(t[2]):
             v = struct.unpack_from('<10i', d, o); gc = struct.unpack_from('<i', d, o + 44)[0]
-            self.exports.append(dict(cls=v[0], outer=v[2], name=self.nm(v[3], v[4]), size=v[8], off=v[9]))
+            self.exports.append(dict(cls=v[0], arch=v[5], outer=v[2], name=self.nm(v[3], v[4]), size=v[8], off=v[9]))
             o += 48 + 4 * gc + 20
 
     def _str(self, o):

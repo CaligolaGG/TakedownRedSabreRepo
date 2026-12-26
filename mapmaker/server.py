@@ -14,7 +14,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 MAPS = os.path.join(HERE, 'maps')
-NAME = re.compile(r'[A-Za-z][A-Za-z0-9]{0,13}')      # also becomes the game's file name: TDX_<name>
+NAME = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,13}')      # also becomes the game's file name: TDX_<name>
 PORT = next((int(a) for a in sys.argv[1:] if a.isdigit()), 8377)
 build = dict(running=False, map=None, ok=None, log=[])
 lock = threading.Lock()
@@ -80,7 +80,7 @@ class Handler(SimpleHTTPRequestHandler):
         n = int(self.headers.get('Content-Length') or 0); body = self.rfile.read(n) if n < 50_000_000 else b''
         if not self.allowed() or self.headers.get('Content-Type') != 'application/json': return self.reply(dict(error='not allowed'), 403)
         name = self.map_name()
-        if not name: return self.reply(dict(error='Use a name of up to 14 letters and digits, starting with a letter.'), 400)
+        if not name: return self.reply(dict(error='Use a name of up to 14 letters, digits and _, starting with a letter.'), 400)
         if self.path.startswith('/api/maps/'):
             data = json.loads(body); f = os.path.join(MAPS, name + '.json')
             with open(f + '.tmp', 'w', encoding='utf-8') as out: json.dump(data, out, indent=1)
@@ -98,7 +98,7 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path.startswith('/api/play/'):
             if not os.path.exists(os.path.join(ROOT, 'game/TakedownGame/CookedPC/Maps/TDX_%s.umap' % name)):
                 return self.reply(dict(error='Build the game version first.'), 409)
-            subprocess.Popen(['cmd', '/c', os.path.join(ROOT, 'play-map.bat'), name], cwd=ROOT, creationflags=subprocess.CREATE_NEW_CONSOLE)
+            subprocess.Popen(['cmd', '/c', os.path.join(ROOT, 'play.bat'), name], cwd=ROOT, creationflags=subprocess.CREATE_NEW_CONSOLE)
             return self.reply(dict(ok=True))
         self.reply(dict(error='unknown'), 404)
 

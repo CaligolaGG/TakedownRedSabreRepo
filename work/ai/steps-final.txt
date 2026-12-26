@@ -1,0 +1,12 @@
+1 God | Invisible true
+0.5 shot
+0.3 key F2
+0.3 key Down
+0.3 key Enter
+12 God | Invisible true | show SkeletalMeshes
+0.3 BugItGo 1100 750 230 -4000 8192 0
+0.9 shot
+0.3 key F2
+0.3 key Down
+0.3 key Enter
+12 shot

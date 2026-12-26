@@ -1,0 +1,16 @@
+0 God | Invisible true
+1 shot
+0.3 BugItGo -561 720 92 0 -16384 0
+0.5 Walk
+0.8 StartUse
+0.4 EndUse
+1.2 shot
+0.3 BugItGo 0 1500 150 0 -16384 0
+1 shot
+0.3 BugItGo -1100 0 500 -5000 0 0
+1 shot
+0.3 BugItGo 0 900 450 -3000 10000 0
+1 shot
+0.3 stat fps
+1.5 shot
+20 shot

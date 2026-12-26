@@ -122,6 +122,16 @@ def static_light(name, x, y, z, radius=1400, bright=1.0, color=(255, 244, 229)):
             '      End Actor']
 
 
+def spot_light(name, l, color):
+    """A lamp that shines in one direction, baked like the others."""
+    u = lambda d: int(round(d * 65536 / 360)) & 65535
+    return ["      Begin Actor Class=SpotLight Name=%s Archetype=SpotLight'Engine.Default__SpotLight'" % name,
+            "         Begin Object Class=SpotLightComponent Name=SpotLightComponent0 ObjName=SpotLightComponent_%s Archetype=SpotLightComponent'Engine.Default__SpotLight:SpotLightComponent0'" % name,
+            '            InnerConeAngle=%f' % l['inner'], '            OuterConeAngle=%f' % l['spot'], '            Radius=%f' % l['radius'], '            Brightness=%f' % l['bright'],
+            '            LightColor=(B=%d,G=%d,R=%d,A=0)' % color[::-1], '         End Object', '         Location=(X=%f,Y=%f,Z=%f)' % (l['x'], l['y'], l['z']),
+            '         Rotation=(Pitch=%d,Yaw=%d,Roll=0)' % (u(l['pitch']), u(l['yaw'])), '      End Actor']
+
+
 def volume(cls, name, lo, hi):
     """A box-shaped volume actor, written like a brush."""
     L = box(name, lo, hi, 'None')

@@ -1,0 +1,18 @@
+1 God | Invisible true | show SkeletalMeshes | getall TDPawn Location
+0.3 BugItGo 1100 540 150 -1500 0 0
+0.9 shot
+0.1 BugItGo 1100 750 230 -4000 8192 0
+0.9 shot
+0.1 BugItGo 2600 340 200 -3500 49152 0
+0.9 shot
+0.1 BugItGo 3200 60 240 -2000 16384 0
+0.9 shot
+0.1 BugItGo 1060 60 560 -4000 6000 0
+0.9 shot
+0.1 BugItGo 1100 750 580 -4000 8192 0
+0.9 shot
+0.1 BugItGo 2100 1370 580 -4000 57344 0
+0.9 shot
+0.1 BugItGo 900 60 560 -1500 26000 0
+0.9 shot
+8 getall TDPawn Location

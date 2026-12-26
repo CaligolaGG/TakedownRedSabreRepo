@@ -68,12 +68,44 @@ def meshes(path):
     for e in p.exports:
         if p.cls(e) == 'NavigationMeshBase':
             m = Mesh(p.d, e['off'], e['off'] + e['size'], p.names); k = p.ref(e['outer'])
+            m.pylon = e['outer']
             if k not in best or m.edges > best[k].edges:
                 best[k] = m
+    for m in best.values(): m.doors = crossings(p.d, m)
     return list(best.values())
 
 
-SIZES = {'FNavMeshEdgeBase': 38, 'FNavMeshOneWayBackRefEdge': 92, 'FNavMeshDropDownEdge': 96}
+def crossings(d, m):
+    """Where two pylons' walkways touch: [(pylon, area number, other pylon, area number there)]."""
+    o, out = m.records, []
+    if set(m.kinds) - set(SIZES): return out
+    for k in m.kinds:
+        if k == 'FNavMeshCrossPylonEdge':
+            out.append((*struct.unpack_from('<i', d, o + 42), *struct.unpack_from('<H', d, o + 62), *struct.unpack_from('<i', d, o + 66), *struct.unpack_from('<H', d, o + 86)))
+        o += SIZES[k]
+    return out
+
+
+class Whole:
+    """All walkways of a map as one, for maps with several pylons."""
+    at = Mesh.at
+
+    def __init__(self, path):
+        l = meshes(path); self.polys, self.kinds, first = [], [], {}
+        for m in l: first[m.pylon] = len(self.polys); self.polys += m.polys; self.kinds += m.kinds
+        boss = list(range(len(self.polys)))
+
+        def top(i):
+            while boss[i] != i: i = boss[i]
+            return i
+        for m in l:
+            for i, g in enumerate(m.group): boss[top(first[m.pylon] + i)] = top(first[m.pylon] + g)
+            for a, i, b, j in m.doors:
+                if a in first and b in first: boss[top(first[a] + i)] = top(first[b] + j)
+        self.group = [top(i) for i in range(len(boss))]
+
+
+SIZES = {'FNavMeshEdgeBase': 38, 'FNavMeshOneWayBackRefEdge': 92, 'FNavMeshDropDownEdge': 96, 'FNavMeshCrossPylonEdge': 92}
 
 
 def close_drops(path):

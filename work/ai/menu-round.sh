@@ -1,0 +1,3 @@
+# compiles the menu and packs maps again, once nobody else uses the editor: menu-round.sh <map>...
+bash work/ai/wait-free.sh; python tools/menu.py || exit 1
+for m in "$@"; do powershell -NoProfile -ExecutionPolicy Bypass -File work/ai/recook.ps1 -Map TDX_$m | grep -v Doors; done

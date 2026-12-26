@@ -3,7 +3,7 @@
 param(
     [Parameter(Mandatory)][int]$EditorPid,
     [Parameter(Mandatory)][string]$CommandFile,   # one editor command per line
-    [int]$TimeoutPerCommandSec = 60,
+    [int]$TimeoutPerCommandSec = 3600,
     [int]$PauseMs = 3000   # the editor crashes if a command arrives while the previous one is still running
 )
 $ErrorActionPreference = 'Stop'
@@ -84,7 +84,7 @@ foreach ($line in Get-Content $CommandFile) {
     }
     if ($line -match '^@WAITLOG (\d+) (.+)$') {   # wait until the editor's log matches: @WAITLOG seconds pattern
         $limit = [int]$Matches[1]; $pattern = $Matches[2]; $found = $false
-        for ($i = 0; $i -lt $limit -and -not $found; $i++) { $found = (Get-LogText) -match $pattern; if (-not $found) { Start-Sleep 1 }; if ($i % 30 -eq 29) { "sent: still working on the lighting, $($i + 1) s" } }
+        for ($i = 0; $i -lt $limit -and -not $found; $i++) { $found = (Get-LogText) -match $pattern; if (-not $found) { if (-not (Get-Process -Id $EditorPid -ErrorAction SilentlyContinue)) { throw 'The editor closed while working' }; Start-Sleep 1 }; if ($i % 30 -eq 29) { "sent: still working on the $(if ($pattern -match 'Navigation') { 'enemy walkways' } else { 'lighting' }), $($i + 1) s" } }
         if (-not $found) { throw "Not seen in the log within $limit s: $pattern" }
         "seen after $i s: $pattern"; continue
     }
@@ -112,7 +112,7 @@ foreach ($line in Get-Content $CommandFile) {
         if ($nameBox -eq [IntPtr]::Zero) { throw 'File name box not found' }
         [void][UedWin]::SendMessageTimeout($nameBox, 0x000C, [IntPtr]::Zero, $target, 2, 10000, [ref]$r)
         [void][UedWin]::PostMessage($dlg, 0x0111, [IntPtr]1, [IntPtr]::Zero)   # the Save button
-        for ($i = 0; $i -lt 60 -and -not (Test-Path $target); $i++) { Start-Sleep -Milliseconds 500 }
+        for ($i = 0; $i -lt 1200 -and -not (Test-Path $target); $i++) { Start-Sleep -Milliseconds 500 }
         if (-not (Test-Path $target)) { throw "Not saved: $target" }
         Start-Sleep -Milliseconds $PauseMs
         "sent: $line"; continue

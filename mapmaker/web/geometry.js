@@ -43,7 +43,7 @@ export function slideRoom(boxes, it) {
 // Everything the exporter needs to know about them, in the map's own coordinates.
 export const slideDoors = items => items.filter(slides).map(it => {
   const k = DOORS[it.kind], put = ([model, x, y, z, turn, s]) => { const [px, py] = rot(x, y, it.yaw || 0); return { model, x: it.x + px, y: it.y + py, z: it.z + z, yaw: (it.yaw || 0) + turn, s }; };
-  return { x: it.x, y: it.y, z: it.z, reach: SENSOR, sound: k.sound, leaf: k.leaf.map(put), frame: k.frame.map(put), move: k.leaf.map(l => { const [x, y] = rot(-k.slide, 0, -l[4]); return [x, y, 0]; }) };       // move: as seen by each part
+  return { x: it.x, y: it.y, z: it.z, reach: SENSOR, sound: k.sound, leaf: k.leaf.map(put), frame: it.bare ? [] : k.frame.map(put), move: k.leaf.map(l => { const [x, y] = rot(-k.slide, 0, -l[4]); return [x, y, 0]; }) };       // move: as seen by each part
 });
 // What an enemy can carry: name, group, game class, and what goes on it (sight, silencer). No `weapon` on an enemy means random: the game's own mix.
 export const WEAPONS = {
@@ -118,7 +118,10 @@ export function mission(map) {
 }
 // How the game is started: its class and options. Objectives need the bomb mode, where killing everybody is not the end by itself.
 export const gameUrl = map => (map.items.some(i => i.type === 'goal') ? 'TDBombDisarmGame?BombsDifficulty=99' : 'TDTangoHuntGame') + (map.time ? `?TimeLimit=${map.time}` : '');
-export const LIMITS = { doors: 25, brushes: 3000 };
+export const LIMITS = { doors: 75, named: 50, brushes: 3000 };      // named: beyond this many doors the map's name has to be short
+// Maps that began as one of the game's own (map.stock) consist of models, not of rooms. Their storeys are at any height: map.levels.
+export const levelBase = (map, n) => map.levels ? map.levels[Math.min(n, map.levels.length - 1)] : n * STOREY;
+export const levelOf = (map, z, near = .3) => map.levels ? Math.max(0, map.levels.findLastIndex(l => z >= l - 60)) : Math.max(0, Math.round(z / STOREY - near));
 
 const rad = Math.PI / 180;
 export const rot = (x, y, yaw) => { const c = Math.cos(yaw * rad), s = Math.sin(yaw * rad); return [x * c - y * s, x * s + y * c]; };
@@ -203,7 +206,7 @@ export function solids(items) {
 export function lights(items) {
   const out = [];
   for (const it of items) {
-    if (it.type === 'light') out.push({ id: it.id, x: it.x, y: it.y, z: it.z, radius: it.radius, bright: it.bright, color: it.color });
+    if (it.type === 'light') out.push({ id: it.id, x: it.x, y: it.y, z: it.z, radius: it.radius, bright: it.bright, color: it.color, falloff: it.falloff, ...(it.spot ? { spot: it.spot, inner: it.inner || 0, yaw: it.yaw || 0, pitch: it.pitch || 0 } : {}) });
     if (it.type === 'room' && it.lamps) {
       const nx = Math.max(1, Math.round(it.w / 800)), ny = Math.max(1, Math.round(it.d / 800));
       for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
@@ -263,9 +266,11 @@ export const routes = items => { const b = solids(items); return items.filter(i 
 
 // Things that would make the game version fail or play badly. `stop` ones block the build.
 // `sizeOf` tells the size of a solid object (or nothing for one you can walk through).
-export function problems(map, sizeOf = () => null) {
+// `ground` finds the floor of a model under a spot (undefined: not known yet), for places where there is no drawn floor.
+export function problems(map, sizeOf = () => null, ground = () => null) {
   const { items } = map, out = [], boxes = solids(items);
   const players = items.filter(i => i.type === 'player'), enemies = items.filter(i => i.type === 'enemy');
+  const onFloor = q => boxes.some(b => b.role !== 'wall' && b.role !== 'ceil' && inside(b, q.x, q.y) && Math.abs(b.c[2] + b.h[2] - q.z) < 40) || ground(q) !== null;
   const say = (text, id, stop = true) => out.push({ text, id, stop });
   if (!players.length) say('Add at least one player spawn.');
   if (!enemies.length) say('Add at least one enemy spawn.');
@@ -273,22 +278,23 @@ export function problems(map, sizeOf = () => null) {
   const doors = items.filter(i => i.type === 'door');
   const hinged = doors.filter(d => !slides(d));
   if (hinged.length > LIMITS.doors) say(`${hinged.length} hinged doors: the game version supports ${LIMITS.doors}. Sliding doors don't count.`);
-  for (const d of doors) if (slides(d) && !slideRoom(boxes, d)) say('A sliding door has too little wall beside it and will stick out when open. Press R to let it slide the other way, or move it along the wall.', d.id, false);
+  if (hinged.length > LIMITS.named && (map.name || '').length > 9) say(`A map with more than ${LIMITS.named} hinged doors needs a short name: up to 9 letters.`);
+  if (!map.stock) for (const d of doors) if (slides(d) && !slideRoom(boxes, d)) say('A sliding door has too little wall beside it and will stick out when open. Press R to let it slide the other way, or move it along the wall.', d.id, false);
   if (boxes.length > LIMITS.brushes) say(`Too many pieces (${boxes.length} of ${LIMITS.brushes}). Use fewer stairs or openings.`);
   for (const s of [...players, ...enemies]) {
     const who = s.type === 'player' ? 'A player spawn' : 'An enemy spawn';
-    if (!boxes.some(b => b.role !== 'wall' && b.role !== 'ceil' && inside(b, s.x, s.y) && Math.abs(b.c[2] + b.h[2] - s.z) < 40)) say(`${who} is not standing on a floor.`, s.id);
+    if (!onFloor(s)) say(`${who} is not standing on a floor.`, s.id);
     else if (boxes.some(b => inside(b, s.x, s.y, 30) && b.c[2] + b.h[2] > s.z + 30 && b.c[2] - b.h[2] < s.z + 175)) say(`${who} is stuck in a wall or block.`, s.id);
   }
   const bulk = o => o.type === 'goal' ? GOALS[o.kind]?.solid ? GOALS[o.kind].size : null : o.type === 'prop' && !o.pitch && !o.roll ? sizeOf(o) : null;
-  for (const s of [...players, ...enemies]) for (const o of items) {
+  if (!map.stock) for (const s of [...players, ...enemies]) for (const o of items) {
     const size = bulk(o); if (!size || size[2] < 30 || o.z > s.z + 170 || o.z + size[2] < s.z + 30) continue;
     const [x, y] = rot(s.x - o.x, s.y - o.y, -(o.yaw || 0));
     if (Math.abs(x) < size[0] / 2 + 34 && Math.abs(y) < size[1] / 2 + 34) say(`${s.type === 'player' ? 'A player' : 'An enemy'} spawn touches an object and may end up standing on it. Move it a little.`, s.id, false);
   }
   for (const r of routes(items)) if (r.lost) say('A route changes storey without stairs that lead there. The enemy will stop. Stairs from the Objects list do not count: put a route point at their foot and one at the top.', r.lost, false);
   for (const q of items.filter(i => i.type === 'point')) {
-    if (!boxes.some(b => b.role !== 'wall' && b.role !== 'ceil' && inside(b, q.x, q.y) && Math.abs(b.c[2] + b.h[2] - q.z) < 40)) say('A route point is not on a floor.', q.id);
+    if (!onFloor(q)) say('A route point is not on a floor.', q.id);
     else if (boxes.some(b => inside(b, q.x, q.y, 34) && b.c[2] + b.h[2] > q.z + 30 && b.c[2] - b.h[2] < q.z + 175)
       || items.some(o => { const s = bulk(o); if (!s || s[2] < 30 || o.z > q.z + 170 || o.z + s[2] < q.z + 30) return false; const [x, y] = rot(q.x - o.x, q.y - o.y, -(o.yaw || 0)); return Math.abs(x) < s[0] / 2 + 20 && Math.abs(y) < s[1] / 2 + 20; }))
       say('A route point is too close to a wall or object. The enemy may not reach it.', q.id, false);
@@ -299,7 +305,7 @@ export function problems(map, sizeOf = () => null) {
   }
   for (const d of items.filter(i => i.type === 'door' || i.type === 'opening')) {
     const wall = snapToWall(items, d.x, d.y, d.z, 40), what = d.type === 'door' ? 'A door' : 'An opening';
-    if (!wall) { if (d.type === 'door') say('A door is not in a wall.', d.id, false); continue; }
+    if (!wall) { if (d.type === 'door' && !map.stock) say('A door is not in a wall.', d.id, false); continue; }
     const off = Math.abs(((d.yaw - wall.yaw) % 180 + 180) % 180);
     if (Math.min(off, 180 - off) > 45 && (d.type === 'door' || d.w > d.d)) say(`${what} is turned the wrong way for its wall. Rotate it by 90 degrees, or enemies get stuck there.`, d.id, d.type === 'door');
   }
@@ -310,7 +316,7 @@ export function problems(map, sizeOf = () => null) {
   if (zones.length > 1) say('Only one extraction zone is possible: delete the others.', zones[1].id);
   for (const g of goals) {
     const k = GOALS[g.kind], what = k.name.toLowerCase(), front = [5, 25, 45].map(d => rot(k.size[0] / 2 + d, 0, g.yaw || 0));
-    if (k.floor && !boxes.some(b => b.role !== 'wall' && b.role !== 'ceil' && inside(b, g.x, g.y) && Math.abs(b.c[2] + b.h[2] - g.z) < 40)) say(`An objective is not standing on a floor (${what}).`, g.id);
+    if (k.floor && !onFloor(g)) say(`An objective is not standing on a floor (${what}).`, g.id);
     else if (g.kind === 'Hostage' && boxes.some(b => inside(b, g.x, g.y, 30) && b.c[2] + b.h[2] > g.z + 30 && b.c[2] - b.h[2] < g.z + 175)) say('A hostage is stuck in a wall or block.', g.id);
     else if (k.solid && boxes.some(b => b.role === 'wall' && front.some(([x, y]) => inside(b, g.x + x, g.y + y, 5)) && b.c[2] + b.h[2] > g.z + 30 && b.c[2] - b.h[2] < g.z + 175)) say(`An objective has its front against a wall (${what}). Turn it with R.`, g.id);
   }

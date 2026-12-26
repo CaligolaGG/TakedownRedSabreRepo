@@ -4,6 +4,7 @@ usage: python install_map.py <MapPrefix>
 """
 import glob
 import os
+import re
 import shutil
 import sys
 
@@ -15,7 +16,7 @@ prefix = sys.argv[1]
 if not prefix.startswith('TDX_'):
     raise SystemExit('custom maps must start with TDX_, so they can never replace a stock file')
 pc = sorted(f for f in glob.glob(os.path.join(ROOT, 'editor/TakedownGame/CookedPC/Maps', prefix + '*.umap'))
-            if os.path.basename(f)[:-5] == prefix or os.path.basename(f).startswith(prefix + '_'))
+            if re.fullmatch(re.escape(prefix) + r'(_(Doors|Spawn|Geometry|TangoHunt|layt|lms|tdm)\w*)?', os.path.basename(f)[:-5]))      # not another map like <name>_AI
 if not pc:
     raise SystemExit('no cooked game maps found')
 # The game refuses to join if the map uses packages whose ID differs from the ones it knows.
@@ -30,7 +31,7 @@ for f in pc:
     if a.guid != b.guid:
         raise SystemExit(name + ': game and server versions come from different saves, cook both again')
     for e in a.exports:
-        if a.cls(e) == 'Package' and e['outer'] == 0 and not e['name'].startswith(prefix):
+        if a.cls(e) == 'Package' and e['outer'] == 0 and not e['name'].startswith(prefix) and e['name'] != 'TDXMenu':      # our own menu travels inside the map
             k = e['name'].lower()
             if k not in game_ids or game_ids[k] != our_ids.get(k):
                 bad.add(e['name'])

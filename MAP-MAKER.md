@@ -4,15 +4,36 @@ Make your own co-op maps (Tango Hunt) in the browser, walk through them, and pla
 
 ## Quick start
 
-New here? Run `setup.bat` once first, see `README.md`.
+New here? See `README.md` first. The very first start prepares everything and takes some minutes.
 
 1. Double-click `map-maker.bat`. The editor opens in your browser. Keep the black window open while you use it.
 2. Draw rooms, add doors, and place player and enemy spawns.
 3. Click **Test map** to walk through it in the browser.
 4. Click **Build for game**. This takes 2 to 3 minutes, longer with many objects. An Unreal Editor window opens and closes by itself: leave it alone. The game must be closed.
-5. Click **Play in the game**, or start `play-map.bat` later. Steam must be running.
+5. Click **Play in the game**, or start `play.bat` later.
 
-The map `Demo` is a finished example, with a bomb, a server and a hard drive as objectives: **Open** > `Demo`.
+The map `Demo` is a finished example, with a bomb, a server and a hard drive as objectives: **Open** > `Demo`. Two bigger ones have two floors and more spawns than enemies, so every round is different: `Office_AI` and `Depot_AI`.
+
+## Changing one of the game's own maps
+
+**Open** lists them under your own maps: Biolab, HQ, Night HQ, Radar Base, Radar Storm, Cargo Ship, Cargo Day, Facility and four Killhouse versions.
+
+You get a copy with a new name, for example `MyBiolab`. The map in the game is never changed. Every wall, floor, desk and lamp is an object of its own: move, turn, copy or delete it like anything else, and add rooms, doors, enemies and objectives of your own.
+
+- **Storey** follows the real floors of the map, so some have more than four.
+- The top view is cut open at breast height, with walls in yellow. In 3D, turn off **Upper storeys** to look into a storey.
+- To make a passage, delete a wall piece. Openings, and the hole that stairs cut, only work in walls and floors you drew yourself.
+- Doors can stand anywhere, not only in drawn walls.
+- The map starts with 29 enemies on about 100 spawns, so every match is different. Change the numbers in the **Map** tab.
+- Building takes longer: 4 to 7 minutes for the Killhouse, about 10 for HQ. **Fast lighting** in the **Map** tab is on for these maps. Without it the shadows are finer, but the build takes an hour or more.
+
+What is different from the original:
+
+- Hold is missing: the level editor doesn't have most of its models. In the other maps only a few small things are missing; Radar Storm lacks its domes, some windows and red lamps.
+- Stains and signs painted on walls, smoke, water, background sounds and fog are not copied.
+- Doors look like the original ones, but some open to the other side.
+- The missions are not copied, only the spawns of Tango Hunt. Add your own objectives.
+- In Radar Base and Radar Storm 3 of 78 doors are left open, because a map can have 75.
 
 ## The screen
 
@@ -20,7 +41,7 @@ The map `Demo` is a finished example, with a bomb, a server and a hard drive as 
 - **Middle:** your map, as **Top 2D** or **3D**. **Storey** picks the floor you work on (1 to 4). **Snap** sets the grid.
 - **Right:** position, rotation, size and other settings of what you selected.
 
-**Save** keeps your map in `mapmaker\maps`. The version before the last save is kept as a `.bak` file. Map names have up to 14 letters and digits, and start with a letter.
+**Save** keeps your map in `mapmaker\maps`. The version before the last save is kept as a `.bak` file. Map names have up to 14 letters, digits and `_`, and start with a letter.
 
 ## Building
 
@@ -35,15 +56,15 @@ The map `Demo` is a finished example, with a bomb, a server and a hard drive as 
 | **Cover block** | Click, then resize it. |
 | **Light** | Extra light. Rooms already have their own. |
 
-Click a room, wall or block to change its surfaces on the right.
+Click a room, wall or block to change its surfaces on the right. A cover block can also be **Invisible**: nobody sees it, and nobody can pass it.
 
-**Objects** has 601 things from the maps Biolab, HQ and Killhouse. Search by name, or filter by group and source map. The doors, stairs and lamps in there are only decoration: use the tools above for working ones.
+**Objects** has over 1,100 things from the game's maps. Search by name, or filter by group and source map. The doors, stairs and lamps in there are only decoration: use the tools above for working ones.
 
 ### Doors
 
 - To change the look of existing doors, select one or several and pick another.
 - In the game, `Space` opens the hinged ones. Enemies open them too.
-- A map can have 25 hinged doors. Sliding doors don't count.
+- A map can have 75 hinged doors. With more than 50, its name can have up to 9 letters. Sliding doors don't count.
 
 **Sliding doors** (air lock, HQ glass, steel) open by themselves when a player or an enemy comes close (about one and a half door widths), and close when nobody is near. There is no key for them.
 
@@ -177,10 +198,26 @@ After the build, a `NOTE` in the log names enemies that can't walk to the player
 
 ## Playing
 
-- **Alone:** `play-map.bat`
-- **With friends:** `play-with-friends.bat`, see `PLAY-OVER-INTERNET.md`
+Start `play.bat`. It is the only file you need, alone and with friends. A menu opens by itself at the main menu, and with `F2` at any time, also in a match or when the round is over.
 
-Always play from these files, not from Steam: only our own copy of the game contains your maps.
+| Line | What it does |
+|---|---|
+| **Map** | Your maps and the game's own. `Enter` shows the whole list. |
+| **Mode** | Objectives: do the tasks of the map. Tango Hunt: just kill all enemies. The game's own maps also have Bomb Disarm, Mission, and modes against each other, which need 2 players. |
+| **Enemies** | Normal: as set in the map maker. Few: half of them. Many: one on every enemy spawn. |
+| **Time limit** | As the map says, or your own |
+| **Friends can join** | `Yes` lets friends join you. See `PLAY-OVER-INTERNET.md`. |
+| **Play it now**, **Play it after this round** | Starts it. Friends in your game come along. |
+| **Join a friend** | Type or paste your friend's address |
+| **The game's own menu** | Weapons, controls, graphics |
+
+Choose with `Up` and `Down`, change with `Left` and `Right`, `Enter` for OK, `Esc` to go back. The mouse works too: click, or right-click to go the other way. The menu remembers what you played last.
+
+- Alone, the game pauses while the menu is open. With friends it goes on.
+- With friends, everybody can choose, and everybody sees who chose what. The change comes 5 seconds later. When a round ends, you have 25 seconds to choose, then the same map starts again.
+- A new map shows up in the menu after you start the game again.
+
+Always play with `play.bat`, not from Steam: only our own copy of the game contains your maps.
 
 In the game, step away once if you start right in front of a door: it reacts only when you walk up to it.
 
@@ -192,6 +229,6 @@ In the game, step away once if you start right in front of a door: it reacts onl
 | "The game is running" | Close the game, then build again. |
 | The build fails | Your map is safe. Read the last lines in the log, then try once more. |
 | A new feature is missing in the editor | Reload the page. |
-| The game doesn't start | Start Steam first. |
+| The game doesn't start | Start Steam and log in, then try again. |
 | The change isn't in the game | Click **Build for game** again. |
 | An enemy stands still although it has a route | It may have been alarmed, or can't reach a point: look for a `NOTE` in the build log. |
