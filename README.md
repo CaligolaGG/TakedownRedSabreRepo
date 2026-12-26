@@ -45,6 +45,35 @@ It copies the game, server and editor out of Steam and prepares the copies. Stea
 | [PLAY-OVER-INTERNET.md](PLAY-OVER-INTERNET.md) | Playing with friends |
 | [CLAUDE.md](CLAUDE.md) | Technical notes: how it works, what was tried, how to test. Read it before changing the code. |
 
+## The .bat files
+
+To make a map and play it with friends in a private game, you need only these four, in this order:
+
+| Order | File | What it does | When |
+|---|---|---|---|
+| 1 | `setup.bat` | Copies the game, server and editor from Steam and prepares them | Once, after downloading |
+| 2 | `map-maker.bat` | Opens the map maker. Draw your map there and click **Build for game**. | Whenever you make or change a map |
+| 3 | `play-with-friends.bat` | Starts your private server with a map you built, and makes the file your friends need (`share\TDX_<name>.zip`) | Every time you play together. Keep its windows open. |
+| 4 | `play-game.bat` | Starts the game copy that contains your maps. At the main menu, open the console and type `open 127.0.0.1` to join your own server. | Every time you play together, after number 3 |
+
+**Your friends run none of these** and don't need this project. They need the game from Steam and the zip file from number 3. For playing over the internet, both sides also need Radmin VPN, and you allow the server through the Windows Firewall once: see [PLAY-OVER-INTERNET.md](PLAY-OVER-INTERNET.md).
+
+The others are optional:
+
+| File | What it does |
+|---|---|
+| `play-map.bat` | Plays a map you built alone, without a server. Same as **Play in the game** in the map maker. |
+| `start-lan-server.bat` | Server with one of the game's own maps (Killhouse, Team Deathmatch). Friends need no file for it. |
+
+These belong to our first two experiments, made before the map maker. You can ignore them. Their maps must first be built with the script in the last column (right-click > **Run with PowerShell**).
+
+| File | What it does | Build first with |
+|---|---|---|
+| `play-coop-solo.bat` | Plays the first co-op map alone | `build-coop-room.ps1` |
+| `start-coop-server.bat` | Server for the first co-op map | `build-coop-room.ps1` |
+| `start-test-room-server.bat` | Server for the first test room (Team Deathmatch, needs 2 players) | `build-test-room.ps1` |
+| `play-test-room.bat` | The same as `play-game.bat`, to join that server | `build-test-room.ps1` |
+
 ## What is where
 
 | Folder | Content |
