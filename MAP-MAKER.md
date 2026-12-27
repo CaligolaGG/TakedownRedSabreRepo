@@ -191,7 +191,10 @@ Choose it at the bottom of the **Map** tab. You see it through windows and openi
 | `Ctrl`+`D` | Duplicate |
 | `Delete` | Remove |
 | `R`, `Shift`+`R` | Turn by 90 degrees; by 15 degrees |
-| Arrow keys | Move a little; with `Shift` very little |
+| `W` `A` `S` `D` | Move the camera; with `Shift` faster |
+| `Q`, `E` | In 3D: turn the camera left, right on the spot; with `Shift` faster |
+| `Page Up`, `Page Down` | In 3D: camera up, down |
+| Arrow keys | Move the selected thing a little; with `Shift` very little |
 | `G`, `T`, `B` | Move, rotate, resize |
 | `F` | Zoom to the selection |
 | `H` | Go to the player spawn; again for the next one |
@@ -200,6 +203,8 @@ Choose it at the bottom of the **Map** tab. You see it through windows and openi
 | `Ctrl`+`S` | Save |
 
 A room takes everything in it along when you move, copy or delete it. Turn off **Take along** on the right to handle the room alone. Copied enemies keep their weapon and route. Player spawns in a copied room stay out, because a map needs only one set.
+
+`W` always goes the way you look in 3D, and up on the screen in the top view. The camera keeps its height, whatever its tilt. The further away it is, the faster it goes.
 
 Mouse: the wheel zooms. The right button moves the top view and turns the 3D view. The middle button moves the 3D view.
 
