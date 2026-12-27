@@ -17,6 +17,8 @@ var array<string> Stock;
 // What the map maker knows about this map
 var() int Light, Medium, Heavy, Spots, Minutes;
 var() string Modes;
+var() string Picks;                     // objectives of which only some take part: how many:which ones;...   for example 2:0,3,5   z after the number: extraction zones
+var array<int> Out;                     // the ones that are not in this match
 
 const SLOTS = 64;
 var string Notice;            // shown to everybody
@@ -135,8 +137,6 @@ function Rules()
 	local string S;
 	local array<SequenceObject> Found;
 	local TDSeqCond_GameType C;
-	local LensFlareSource F;
-	local TDObj_Bomb B;
 
 	Mins = int(Part(Current, 3)); bOurs = Class == class'TDXMenu';           // stands in the map
 	if (TDSinglePlayerGame(WorldInfo.Game) != none && (Mins > 0 || bOurs)) TDGame(WorldInfo.Game).TimeLimit = Mins > 0 ? Mins : (Minutes > 0 ? Minutes : 60);
@@ -168,26 +168,109 @@ function Rules()
 		C = TDSeqCond_GameType(Found[0]);
 		C.GameTypes[1] = G.Class; C.OutputLinks[1].LinkDesc = string(G.Class.Name);
 	}
-	if (TDBombDisarmGame(G) != none) { TDBombDisarmGame(G).BombsDifficulty = 99; return; }
+	if (TDBombDisarmGame(G) != none)
+	{
+		TDBombDisarmGame(G).BombsDifficulty = 99;
+		Draw();
+		if (Out.Length > 0) SetTimer(0.25, true, nameof(KeepOut));
+		return;
+	}
 
-	// Tango Hunt on a map with objectives: they are only decoration.
+	// Tango Hunt on a map with objectives: none of them is there.
 	Quiet(class'TDSeqEvent_ObjectiveCaptured'); Quiet(class'SeqEvent_TakeDamage'); Quiet(class'SeqEvent_LevelLoaded');
-	foreach AllActors(class'LensFlareSource', F) if (Left(string(F.Name), 9) == "GoalArrow") F.SetHidden(true);
-	foreach AllActors(class'TDObj_Bomb', B) B.Deactivate();
+	Clear(true);
 }
 
-/** Switches off the events that belong to the objectives (tools/goals.py numbers them from 5000). */
-function Quiet(class<SequenceObject> Kind)
+/** Draws the objectives that take part in this match, and removes the others. */
+function Draw()
+{
+	local array<string> Kinds, Two, Which;
+	local array<SequenceObject> Found;
+	local int i, k, Less;
+	local Actor A;
+
+	Out.Length = 0;
+	ParseStringIntoArray(Picks, Kinds, ";", true);
+	for (i = 0; i < Kinds.Length; i++)
+	{
+		ParseStringIntoArray(Kinds[i], Two, ":", true); if (Two.Length < 2) continue;
+		ParseStringIntoArray(Two[1], Which, ",", true);
+		while (Which.Length > int(Two[0])) { k = Rand(Which.Length); Out.AddItem(int(Which[k])); Which.Remove(k, 1); if (InStr(Two[0], "z") < 0) Less++; }
+	}
+	if (Out.Length == 0) return;
+	WorldInfo.GetGameSequence().FindSeqObjectsByClass(class'SeqVar_Int', true, Found);
+	for (i = 0; i < Found.Length; i++) if (SeqVar_Int(Found[i]).VarName == 'TDXTotal') SeqVar_Int(Found[i]).IntValue -= Less;      // so many fewer to do
+	Found.Length = 0;
+	WorldInfo.GetGameSequence().FindSeqObjectsByClass(class'SeqVar_Object', true, Found);
+	for (i = 0; i < Found.Length; i++)                          // the map's logic must not bring them back, like the arrow of a zone
+	{
+		A = Actor(SeqVar_Object(Found[i]).GetObjectValue());
+		if (A != none && IsOut(A, false)) SeqVar_Object(Found[i]).SetObjectValue(none);
+	}
+	Quiet(class'SeqEvent_Touch', true);
+	Quiet(class'TDSeqEvent_ObjectiveCaptured', true); Quiet(class'SeqEvent_TakeDamage', true); Quiet(class'SeqEvent_LevelLoaded', true);
+	Clear(false);
+	for (i = 0; i < Out.Length; i++) LogInternal("TDXMenu: objective" @ Out[i] @ "is not in this match");
+	k = 0; foreach AllActors(class'Actor', A) if (IsOut(A, false)) k++;
+	LogInternal("TDXMenu: picks" @ Picks $ "," @ Out.Length @ "left out with" @ k @ "parts," @ Less @ "fewer to do");
+}
+
+/** On a guest's PC: the host's word that a thing is gone hides it, but may leave it solid. */
+simulated function Soften()
+{
+	local InterpActor I;
+
+	foreach AllActors(class'InterpActor', I)
+		if (I.bHidden && I.bCollideActors && (Left(string(I.Name), 4) == "Goal" || Left(string(I.Name), 6) == "Break_")) I.SetCollisionType(COLLIDE_NoCollision);
+}
+
+/** Is this a part of an objective that is not in the match? Names: Goal_2, GoalOn_2_0, GoalOff_2_0, GoalFix_2_0, GoalArrow_2 */
+function bool IsOut(Actor A, bool bAll)
+{
+	local array<string> P;
+
+	ParseStringIntoArray(string(A.Name), P, "_", true);
+	if (P.Length < 2 || Left(P[0], 4) != "Goal") return false;
+	return bAll || Out.Find(int(P[1])) >= 0;
+}
+
+/** Takes objectives out of the map: their models, arrows and the spots where they are used. */
+function Clear(bool bAll)
+{
+	local LensFlareSource F;
+	local InterpActor I;
+
+	foreach AllActors(class'LensFlareSource', F) if (IsOut(F, bAll)) F.SetHidden(true);
+	foreach AllActors(class'InterpActor', I) if (IsOut(I, bAll))
+	{
+		I.SetHidden(true); I.SetCollisionType(COLLIDE_NoCollision);
+		I.ForceNetRelevant(); I.bForceNetUpdate = true;          // or the other players would not hear of it
+	}
+	KeepOut();
+}
+
+/** The game's bomb mode makes every bomb usable when the match starts: undo that for those that don't take part. */
+function KeepOut()
+{
+	local TDObj_Bomb B;
+
+	foreach AllActors(class'TDObj_Bomb', B) if (B.bIsActive && IsOut(B, TDBombDisarmGame(WorldInfo.Game) == none)) B.Deactivate();
+}
+
+/** Switches off the events that belong to the objectives (tools/goals.py numbers them from 5000, those of objective n 8000 + n).
+ *  bOnlyOut: only for the ones that are not in the match. Higher numbers belong to other things. */
+function Quiet(class<SequenceObject> Kind, optional bool bOnlyOut)
 {
 	local array<SequenceObject> Found;
-	local int i;
+	local int i, N;
 	local string S;
 
 	WorldInfo.GetGameSequence().FindSeqObjectsByClass(Kind, true, Found);
 	for (i = 0; i < Found.Length; i++)
 	{
 		S = string(Found[i].Name);
-		if (int(Mid(S, InStr(S, "_", true) + 1)) >= 5000) SequenceEvent(Found[i]).bEnabled = false;
+		N = int(Mid(S, InStr(S, "_", true) + 1));
+		if (N >= 5000 && N < 15000 && (!bOnlyOut || Out.Find(N - 8000) >= 0)) SequenceEvent(Found[i]).bEnabled = false;
 	}
 }
 
@@ -356,7 +439,7 @@ simulated function FindPlayer()
 	local PlayerController PC;
 	local LocalPlayer LP;
 
-	if (WorldInfo.NetMode == NM_Client) Listen();
+	if (WorldInfo.NetMode == NM_Client) { Listen(); Soften(); }
 	PC = GetALocalPlayerController();
 	if (PC == none) return;
 	LP = LocalPlayer(PC.Player);

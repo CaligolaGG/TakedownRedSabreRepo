@@ -1,0 +1,8 @@
+0 God | Invisible true
+0.3 BugItGo -1200 100 95 0 16384 0 | Walk
+0.5 hold
+1.5 BugItGo -1200 250 95 0 16384 0 | Walk
+3 BugItGo -1200 100 95 0 16384 0 | Walk
+3 BugItGo -1200 250 95 0 16384 0 | Walk
+3 BugItGo -1200 100 95 0 16384 0 | Walk
+2.5 shot

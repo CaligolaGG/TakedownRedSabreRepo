@@ -15,6 +15,7 @@ import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import breaks
 import goals
 from upk import Package
 
@@ -61,12 +62,13 @@ class Writer:
         return self.outside(path, 'Core.Class')
 
     def outside(self, path, cls):
-        """Reference to an object in another package, such as A_Props.Play_PROP_airlock_open_start of class AkAudio.AkEvent."""
-        package = path.split('.')[0]; assert path.count('.') == 1
-        for ref, kind in ((package, 'Core.Package'), (path, cls)):
+        """Reference to an object in another package, such as A_Props.Play_PROP_airlock_open_start of class Engine.AkEvent."""
+        parts = path.split('.')
+        for k in range(1, len(parts) + 1):
+            ref = '.'.join(parts[:k])
             if ref not in self.known:
-                where, kind = kind.split('.')
-                self.imports.append(self.name(where) + self.name(kind) + struct.pack('<i', self.known[package] if ref == path else 0) + self.name(ref.split('.')[-1]))
+                where, kind = (cls if k == len(parts) else 'Core.Package').split('.')
+                self.imports.append(self.name(where) + self.name(kind) + struct.pack('<i', self.known['.'.join(parts[:-1][:k - 1])] if k > 1 else 0) + self.name(parts[k - 1]))
                 self.known[ref] = -len(self.p.imports) - len(self.imports)
         return self.known[path]
 
@@ -105,6 +107,7 @@ class Writer:
     def ref(self, n, v): return self.tag(n, 'ObjectProperty', struct.pack('<i', v))
     def int(self, n, v): return self.tag(n, 'IntProperty', struct.pack('<i', v))
     def float(self, n, v): return self.tag(n, 'FloatProperty', struct.pack('<f', v))
+    def vector(self, n, v): return self.tag(n, 'StructProperty', struct.pack('<3f', *v), self.name('Vector'))
     def flag(self, n, v): return self.tag(n, 'BoolProperty', bytes([v]))
     def text(self, n, s): return self.tag(n, 'StrProperty', struct.pack('<i', len(s) + 1) + s.encode() + b'\0')
     def label(self, n, s): return self.tag(n, 'NameProperty', self.name(s))
@@ -169,6 +172,9 @@ def add_logic(path, data):
     for n, d in enumerate(data.get('slideDoors', [])):
         slide(w, like, main, made, there, output, variables, variable, n, d, 1000 + 300 * len(starts(data)) + 500 * n)
     if data.get('mission'): goals.logic(w, like, main, made, there, data['mission'])
+    if data.get('slideDoors'): goals.Board(w, like, main, made, there, 15000).bank(AIRLOCK)
+    if data.get('breaks'):
+        lib = {m['id']: m for m in json.load(open(os.path.join(ROOT, 'mapmaker/web/assets/assets.json')))['models']}; breaks.logic(w, like, main, made, there, data, lib, goals.Board)
     e = p.exports[main]; b = p.d[e['off']:e['off'] + e['size']]; o = b.index(w.name('SequenceObjects') + w.name('ArrayProperty'))      # the list of everything in it
     size, _, n = struct.unpack_from('<3i', b, o + 16); old = struct.unpack_from('<%di' % n, b, o + 28)
     w.bodies[main + 1] = b[:o] + w.refs('SequenceObjects', [*old, *made]) + b[o + 24 + size:]
@@ -178,7 +184,8 @@ def add_logic(path, data):
         raise SystemExit('the enemy logic was not written correctly')
 
 
-SOUNDS = {'airlock': ('airlock_open_start', 'airlock_open_stop', 'airlock_close_start', 'airlock_close_stop'), 'sliding': ('door_sliding_open', None, 'door_sliding_close', None)}
+# The sounds of Biolab's air lock, for all sliding doors. They are not in the bank that the events name (A_Props), only in Biolab's own: without it they are silent.
+SOUNDS = ('airlock_open_start', 'airlock_open_stop', 'airlock_close_start', 'airlock_close_stop'); AIRLOCK = 'A_TD00_environment.WwiseDefaultBank_A_TD00_environment'
 
 
 def slide(w, like, main, made, there, output, variables, variable, n, d, y):
@@ -186,10 +193,9 @@ def slide(w, like, main, made, there, output, variables, variable, n, d, y):
     place = lambda x, dy=0: (w.int('ObjInstanceVersion', 1), w.ref('ParentSequence', main + 1), w.int('ObjPosX', x), w.int('ObjPosY', y + dy))
     link = lambda desc, to=(), port=0: w.structs('Links', [w.ref('LinkedOp', t) + w.int('InputLinkIdx', port if k == 0 else 0) for k, t in enumerate(to) if t]) + w.text('LinkDesc', desc)
     parts = [variable(r) for r in there(['SlideLeaf_%d_%d' % (n, k) for k in range(len(d['leaf']))])]; sounds = []
-    for k, s in enumerate(SOUNDS[d['sound']]):
-        if s is None: sounds.append(0); continue
+    for k, s in enumerate(SOUNDS):
         r = w.add(like, 'AkAudio.SeqAct_AkPostEvent', 'SeqAct_AkPostEvent_%d' % (900 + 4 * n + k)); made.append(r); sounds.append(r)
-        w.bodies[r] = w.body(w.ref('Event', w.outside('A_Props.Play_PROP_' + s, 'AkAudio.AkEvent')), w.structs('InputLinks', [w.text('LinkDesc', 'Post')]), w.structs('OutputLinks', [output('Finished')]),
+        w.bodies[r] = w.body(w.ref('Event', w.outside('A_Props.Play_PROP_' + s, 'Engine.AkEvent')), w.structs('InputLinks', [w.text('LinkDesc', 'Post')]), w.structs('OutputLinks', [output('Finished')]),
                              w.structs('VariableLinks', [variables('Target', parts[:1], 'Targets', 255)]), *place(300, 100 * k))
     film = w.add(like, 'Engine.InterpData', 'InterpData_%d' % (900 + n)); made.append(film); groups = []        # the movement, one group for each part
     for k, move in enumerate(d['move']):
@@ -211,7 +217,7 @@ def slide(w, like, main, made, there, output, variables, variable, n, d, y):
 
 if __name__ == '__main__':
     name = sys.argv[1]; data = json.load(open(os.path.join(ROOT, 'work', name + '.json'), encoding='utf-8'))
-    if starts(data) or data.get('slideDoors') or data.get('mission'):
+    if starts(data) or data.get('slideDoors') or data.get('mission') or data.get('breaks'):
         add_logic(os.path.join(ROOT, 'editor/TakedownGame/Content/Maps', name + '.umap'), data)
-    for what, l in (('patrols', data.get('routes')), ('weapons', data.get('weapons')), ('sliding doors', data.get('slideDoors')), ('objectives', data.get('mission') and data['mission']['goals'])):
+    for what, l in (('patrols', data.get('routes')), ('weapons', data.get('weapons')), ('sliding doors', data.get('slideDoors')), ('objectives', data.get('mission') and data['mission']['goals']), ('breakable objects', data.get('breaks'))):
         if l: print('%s: %d' % (what, len(l)))

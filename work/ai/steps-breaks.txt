@@ -1,0 +1,43 @@
+0 God | Invisible true | getall InterpActor bHidden
+0.4 BugItGo -1300 200 190 -1000 49152 0
+0.9 shot
+0.1 BugItGo -300 200 190 -1000 49152 0
+0.9 shot
+0.1 BugItGo 700 200 190 -1000 49152 0
+0.9 shot
+0.1 BugItGo 1000 -50 190 -1500 16384 0
+0.9 shot
+0.1 BugItGo -1600 0 92 -1000 49152 0 | Walk
+0.9 StartFire
+0.25 StopFire
+0.3 shot
+0.3 StartFire
+1.0 StopFire
+0.2 shot
+0.1 BugItGo -1330 0 92 0 49152 0 | Walk
+0.9 StartFire
+0.25 StopFire
+0.3 shot
+0.3 StartFire
+1.0 StopFire
+0.2 shot
+0.1 BugItGo -790 0 92 0 49152 0 | Walk
+0.9 StartFire
+1.2 StopFire
+0.2 shot
+0.1 BugItGo -520 0 92 0 49152 0 | Walk
+0.9 StartFire
+1.2 StopFire
+0.2 shot
+0.1 BugItGo -250 0 92 0 49152 0 | Walk
+0.9 StartFire
+1.2 StopFire
+0.2 shot
+0.1 BugItGo 290 0 92 -1000 49152 0 | Walk
+0.9 StartFire
+1.2 StopFire
+0.2 shot
+0.1 BugItGo -1300 200 190 -1000 49152 0
+0.9 shot
+0.1 getall InterpActor bHidden | getall SeqVar_Int IntValue
+0.5 getall TDObj_Bomb bIsActive

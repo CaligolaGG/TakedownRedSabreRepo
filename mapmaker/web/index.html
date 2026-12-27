@@ -16,10 +16,12 @@
   <button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Y">Redo</button>
   <span class="gap"></span>
   <div class="seg" id="view"><button data-v="2d">Top 2D</button><button data-v="3d">3D</button></div>
-  <label>Storey <select id="level"></select></label>
+  <label title="1 is the ground floor, 0 the one below it, then -1 and so on. Any whole number.">Storey <input type="number" id="level" step="1" value="1"></label>
   <label>Snap <select id="snap"><option value="1">off</option><option>8</option><option>16</option><option>32</option><option>64</option></select></label>
   <label><input type="checkbox" id="ceil"> Ceilings</label>
+  <label title="Walls and the walls of rooms"><input type="checkbox" id="walls"> Walls</label>
   <label title="In 3D: show the storeys above the chosen one"><input type="checkbox" id="upper"> Upper storeys</label>
+  <label title="Jump to one of your editor flags (Build tab)">Flags <select id="flags"></select></label>
   <span class="fill"></span>
   <button id="test" class="go">Test map</button>
   <button id="build">Build for game</button>

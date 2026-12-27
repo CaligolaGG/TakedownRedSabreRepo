@@ -1,0 +1,19 @@
+0 1 God | Invisible true
+0.3 1 BugItGo -1600 0 92 -1000 49152 0 | Walk
+1 1 StartFire
+0.4 1 StopFire
+0.5 2 open 127.0.0.1
+18 1 BugItGo -790 0 92 -3500 49152 0 | Walk
+0.2 2 BugItGo -1200 150 190 -1500 49152 0
+1 1 StartFire
+0.6 1 StopFire
+0.2 2 shot
+1.5 2 shot
+0.1 1 shot
+0.1 1 getall InterpActor bHidden
+0.1 2 getall InterpActor bHidden
+0.6 1 getall InterpActor bCollideActors
+0.1 2 getall InterpActor bCollideActors
+0.6 1 getall TDObj_Bomb bIsActive
+0.1 2 getall TDObj_Bomb bIsActive
+1 1 God

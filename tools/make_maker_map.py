@@ -14,6 +14,7 @@ import sys
 import numpy as np
 
 import assets
+import breaks
 import goals
 import make_test_room as base
 import materials
@@ -254,15 +255,17 @@ def surfaces(it, info, own):
     return out
 
 
-def static_mesh(name, it, info, own={}):
+def static_mesh(name, it, info, own={}, breaks=False):
     s = (it['sx'], it['sy'], it['sz']); lo, hi = info['lo'], info['hi']
     pivot = ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]); A = axes(it)
     at = [it['xyz'[k]] - sum(pivot[j] * s[j] * A[j][k] for j in range(3)) for k in range(3)]
-    return ["      Begin Actor Class=StaticMeshActor Name=%s Archetype=StaticMeshActor'Engine.Default__StaticMeshActor'" % name,
-            "         Begin Object Class=StaticMeshComponent Name=StaticMeshComponent0 ObjName=StaticMeshComponent_%s Archetype=StaticMeshComponent'Engine.Default__StaticMeshActor:StaticMeshComponent0'" % name,
+    kind = 'InterpActor' if breaks else 'StaticMeshActor'
+    return ["      Begin Actor Class=%s Name=%s Archetype=%s'Engine.Default__%s'" % (kind, name, kind, kind),
+            "         Begin Object Class=StaticMeshComponent Name=StaticMeshComponent0 ObjName=StaticMeshComponent_%s Archetype=StaticMeshComponent'Engine.Default__%s:StaticMeshComponent0'" % (name, kind),
             "            StaticMesh=StaticMesh'%s'" % it['model'],
             *['            Materials(%d)=%s' % kv for kv in sorted(surfaces(it, info, own).items())], *(['            ForcedLodModel=1'] if 'subs' in info else []),
-            *(['            CastShadow=False'] if it.get('noshadow') else []), *(['            CollideActors=False', '            BlockActors=False', '            BlockRigidBody=False', '         End Object', '         bCollideActors=False', '         bBlockActors=False'] if it.get('thru') else ['         End Object']),
+            *(['            bUsePrecomputedShadows=True', '            LightingChannels=(bInitialized=True,Static=True)', '            BlockRigidBody=True'] if breaks else []),
+            *(['            CastShadow=False'] if it.get('noshadow') or breaks else []), *(['            CollideActors=False', '            BlockActors=False', '            BlockRigidBody=False', '         End Object', '         bCollideActors=False', '         bBlockActors=False'] if it.get('thru') else ['         End Object', '         bCollideActors=True', '         bBlockActors=True'] if breaks else ['         End Object']),
             '         Location=(X=%f,Y=%f,Z=%f)' % tuple(at),
             '         Rotation=(Pitch=%d,Yaw=%d,Roll=%d)' % (unr(it['pitch']), unr(it['yaw']), unr(it['roll'])),
             '         DrawScale3D=(X=%f,Y=%f,Z=%f)' % s, '      End Actor']
@@ -296,10 +299,10 @@ def inside(b, x, y, margin=0.0):
     return abs(lx) < b['h'][0] + margin and abs(ly) < b['h'][1] + margin
 
 
-def stair_helpers(n, it):
-    """Shapes that exist only while the editor works out where enemies can walk: a smooth slope over the steps, and guards along the
-    sides and the back of the stair hole. Without them the walkway is a patchwork that enemies leave at the sides or get stuck on.
-    -> (names, text)"""
+def stair_helpers(n, it, ramp):
+    """The invisible ramp over the steps, on which everybody walks (ramp() in geometry.js; bullets, grenades' owners and bodies don't notice it), and guards along
+    the sides and the back of the stair hole, which exist only while the editor works out where enemies can walk. Without them the walkway is a patchwork that
+    enemies leave at the sides or get stuck on. Stairs that are too steep for a ramp get it for the walkways only. -> (names of the temporary ones, text)"""
     w, d, h = it['w'], it['d'], it['h']; run = w / max(2, math.ceil(h / 16)); G, UP, FREE = 8, 60, 40        # steps as in geometry.js
     box = lambda x0, x1, z0, z1: [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
     shapes = [([(-w / 2 - run, 0), (w / 2, 0), (w / 2, h), (w / 2 - run, h)], -d / 2, d / 2),
@@ -310,7 +313,8 @@ def stair_helpers(n, it):
     unit = lambda a: [x / math.hypot(*a) for x in a]
     names, L = [], []
     for k, (side, y0, y1) in enumerate(shapes):
-        at = lambda q, y: (*spin(q[0], y, it['yaw']), q[1]); name = 'StairHelp%d_%d' % (n, k); names.append(name)
+        at = lambda q, y: (*spin(q[0], y, it['yaw']), q[1]); stays = ramp and k == 0; name = ('StairRamp%d_%d' if stays else 'StairHelp%d_%d') % (n, k)
+        if not stays: names.append(name)
         faces = [[at(q, y0) for q in side], [at(q, y1) for q in side[::-1]]]
         faces += [[at(a, y0), at(a, y1), at(b, y1), at(b, y0)] for a, b in zip(side, side[1:] + side[:1])]
         L += ["      Begin Actor Class=BlockingVolume Name=%s Archetype=BlockingVolume'Engine.Default__BlockingVolume'" % name,
@@ -320,7 +324,7 @@ def stair_helpers(n, it):
             L += ['               Begin Polygon Link=%d' % i, '                  Origin   ' + v(p[0]), '                  Normal   ' + v(m),
                   '                  TextureU ' + v(u), '                  TextureV ' + v(cross(m, u))]
             L += ['                  Vertex   ' + v(q) for q in p] + ['               End Polygon']
-        L += ['            End PolyList', '         End Brush', "         Brush=Model'Model_%s'" % name, '         bCollideActors=False',
+        L += ['            End PolyList', '         End Brush', "         Brush=Model'Model_%s'" % name, *([] if stays else ['         bCollideActors=False']),
               '         Location=(X=%f,Y=%f,Z=%f)' % (it['x'], it['y'], it['z']), '      End Actor']
     return names, L
 
@@ -409,9 +413,12 @@ def make_t3d(data, lib, own={}):
         L += brush('Piece%d' % n, b)
     helpers = []
     for n, it in enumerate(of('stairs')):
-        names, text = stair_helpers(n, it); helpers += names; L += text
+        names, text = stair_helpers(n, it, data.get('ramps', [True] * 999)[n]); helpers += names; L += text
+    weak = {b[0]: b for b in breaks.plan(data, lib)}
     for n, it in enumerate(props):
-        L += static_mesh('Thing%d' % n, it, lib[it['model']], own)
+        L += static_mesh(('Break_%d' if n in weak else 'Thing%d') % n, it, lib[it['model']], own, n in weak)
+    for n, b in weak.items():
+        if b[4]: L += simple_actor('TargetPoint', 'BreakAt_%d' % n, *b[4][:3], unr(b[4][3]))
     for n, l in enumerate(data['lights']):
         col = tuple(int(l['color'][k:k + 2], 16) for k in (1, 3, 5))
         L += spot_light('Lamp%d' % n, l, col) if l.get('spot') else static_light('Lamp%d' % n, l['x'], l['y'], l['z'], l['radius'], l['bright'], col)
@@ -433,7 +440,8 @@ def make_t3d(data, lib, own={}):
     if data.get('mission'): L += goals.actors(data['mission'], simple_actor)
     c = data.get('counts') or {}                              # the in-game map menu (tools/menu/TDXMenu.uc), which also sets the rules of the match
     menu = simple_actor('TDXMenu', 'MapMenu', players[0]['x'], players[0]['y'], players[0]['z'] + 200, 0, ['Light=%d' % c.get('light', 5), 'Medium=%d' % c.get('medium', 0), 'Heavy=%d' % c.get('heavy', 0),
-        'Spots=%d' % len(enemies), 'Minutes=%d' % (data.get('time') or 0), 'Modes="%s"' % ('TO' if data.get('mission') else 'T')])
+        'Spots=%d' % len(enemies), 'Minutes=%d' % (data.get('time') or 0), 'Modes="%s"' % ('TO' if data.get('mission') else 'T'),
+        'Picks="%s"' % ';'.join('%d%s:%s' % (p['count'], 'z' * p.get('zone', False), ','.join(map(str, p['of']))) for p in (data.get('mission') or {}).get('picks', []))])
     L += [s.replace("TakedownGame.Default__TDXMenu", 'TDXMenu.Default__TDXMenu') for s in menu]
     leaves = ['SlideLeaf_%d_%d' % (n, k) for n, d in enumerate(data.get('slideDoors', [])) for k in range(len(d['leaf']))]
     for n, points, *_ in patrols.routes(data):

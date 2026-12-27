@@ -20,7 +20,7 @@ The map `Demo` is a finished example, with a bomb, a server and a hard drive as 
 
 You get a copy with a new name, for example `MyBiolab`. The map in the game is never changed. Every wall, floor, desk and lamp is an object of its own: move, turn, copy or delete it like anything else, and add rooms, doors, enemies and objectives of your own.
 
-- **Storey** follows the real floors of the map, so some have more than four.
+- **Storey** follows the real floors of the map, so the numbers beyond them go up or down in ordinary steps.
 - The top view is cut open at breast height, with walls in yellow. In 3D, turn off **Upper storeys** to look into a storey.
 - To make a passage, delete a wall piece. Openings, and the hole that stairs cut, only work in walls and floors you drew yourself.
 - Doors can stand anywhere, not only in drawn walls.
@@ -38,7 +38,7 @@ What is different from the original:
 ## The screen
 
 - **Left:** what you can add, in the tabs Build, Objects, Spawns, Objectives and Map.
-- **Middle:** your map, as **Top 2D** or **3D**. **Storey** picks the floor you work on (1 to 4). **Snap** sets the grid.
+- **Middle:** your map, as **Top 2D** or **3D**. **Storey** is the floor you work on: type any whole number. 1 is the ground floor, 0 the one below it, then -1 and so on. **Ceilings** and **Walls** show or hide the ceilings and walls you drew. **Flags** jumps to your editor flags. **Snap** sets the grid.
 - **Right:** position, rotation, size and other settings of what you selected.
 
 **Save** keeps your map in `mapmaker\maps`. The version before the last save is kept as a `.bak` file. Map names have up to 14 letters, digits and `_`, and start with a letter.
@@ -52,13 +52,25 @@ What is different from the original:
 | **Floor or platform** | Drag a rectangle. |
 | **Door** | Click on a wall. Pick one of 13 looks on the right: 10 hinged, 3 sliding. |
 | **Opening** | Doorway, window or hole in the floor. For a window, raise it and make it less tall. |
-| **Stairs** | Click. They go one storey up and cut the hole in the floor above. |
+| **Stairs** | Click. They go one storey up and cut the hole in the floor above. You walk on them smoothly, like on a ramp. Stairs steeper than 45 degrees feel like steps. |
 | **Cover block** | Click, then resize it. |
 | **Light** | Extra light. Rooms already have their own. |
+| **Editor flag** | Click. A note for yourself, with a name and a description on the right. It is not in the game. Pick it in **Flags** at the top and the camera goes there. |
 
 Click a room, wall or block to change its surfaces on the right. A cover block can also be **Invisible**: nobody sees it, and nobody can pass it.
 
 **Objects** has over 1,100 things from the game's maps. Search by name, or filter by group and source map. The doors, stairs and lamps in there are only decoration: use the tools above for working ones.
+
+### Things that break
+
+Click an object and tick **Can be destroyed** under **Destructible**. It also works with several objects selected.
+
+- **Glass and screens** break as in the original: the glass cracks, then bursts and leaves a jagged edge. Screens show a broken picture, the laptop falls apart. This is on by itself when you place one of the 40 objects that break in the game's own maps (the HQ's atrium, conference and walkway glass, Biolab's railings and screens, the windows of the ship and the facility).
+- **Everything else** can break too. The game has no effect of its own for it, so a similar one is used and the object disappears.
+- **Strength** is how much it takes. Normal is the game's glass: about two to four shots of a rifle.
+- Enemies and grenades break things as well. For enemies looking for a way, a broken window stays closed.
+- Doors, and the walls and blocks from the Build tab, can't break. Breakable objects cast no shadow.
+- **Test map** shows it in a simple way: the object darkens, then it is gone.
 
 ### Doors
 
@@ -69,6 +81,7 @@ Click a room, wall or block to change its surfaces on the right. A cover block c
 **Sliding doors** (air lock, HQ glass, steel) open by themselves when a player or an enemy comes close (about one and a half door widths), and close when nobody is near. There is no key for them.
 
 - The blue mark beside the door shows where it slides into the wall. It needs a bit more than one door width of free wall there. The editor picks the side with enough room, `R` changes it.
+- All three have the sound of Biolab's air lock.
 - An enemy that stands close to a sliding door keeps it open. Put the enemy further away if the door should be closed.
 
 ## Players and enemies
@@ -119,7 +132,20 @@ Like the missions of the game: bombs to disarm, servers to hack and more. They a
 | **Satellite terminal** | Hold `Space` at its keyboard, 4 seconds |
 | **Briefcase**, **Documents** | Hold `Space` for a second to take them |
 | **Hostage** | Hold `Space` for 2 seconds to free them. If a hostage dies, the mission fails. |
-| **Extraction zone** | At the end, everyone who is alive goes there. Only one per map. It doesn't have to be marked in the room: the game shows an arrow when it's time. |
+| **Extraction zone** | At the end, everyone who is alive goes there. With several, each match uses one of them. It doesn't have to be marked in the room: the game shows an arrow when it's time. |
+
+### A different mission every time
+
+This works for every kind: bombs, servers, hard drives, control panels, satellite terminals, briefcases, documents, hostages and extraction zones.
+
+Place more than you need and let each match pick some of them. Under **How many appear**, enter a number for each kind, for example 2 of 5 bombs and 1 of 3 hostages. Empty means all. Of several extraction zones, each match always uses one.
+
+- The pick is new every time the map starts. The number is always the same, the places change.
+- Objectives that are not picked are not there at all: no model, no arrow, nothing to do. The same goes for all objectives when the map is played as Tango Hunt.
+- With only one of a kind there is nothing to choose. You also find the number on the right when an objective is selected.
+- **Test map** makes a pick too.
+
+### Good to know
 
 - Bombs, hard drives, briefcases and documents can stand on tables: point at the table when you place them.
 - Server, control panel and satellite terminal have a front. `R` turns them. Keep the front free.

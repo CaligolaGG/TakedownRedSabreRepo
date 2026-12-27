@@ -421,7 +421,8 @@
    "roll": 0,
    "sx": 1,
    "sy": 1,
-   "sz": 1
+   "sz": 1,
+   "breaks": true
   },
   {
    "id": 32,
@@ -709,7 +710,48 @@
    "y": 1060,
    "z": 0,
    "yaw": 0
+  },
+  {
+   "id": 62,
+   "type": "goal",
+   "kind": "Bomb",
+   "x": 474,
+   "y": -294,
+   "z": 0,
+   "yaw": 90
+  },
+  {
+   "id": 63,
+   "type": "goal",
+   "kind": "Bomb",
+   "x": 1498,
+   "y": -294,
+   "z": 0,
+   "yaw": 90
+  },
+  {
+   "id": 64,
+   "type": "goal",
+   "kind": "Server",
+   "x": 640,
+   "y": -340,
+   "z": 0,
+   "yaw": 90
+  },
+  {
+   "id": 65,
+   "type": "goal",
+   "kind": "Disk",
+   "x": 2176,
+   "y": 344,
+   "z": 0,
+   "yaw": 270
   }
  ],
- "time": 20
+ "time": 20,
+ "appear": {
+  "Bomb": 1,
+  "Server": 1,
+  "Disk": 1
+ }
 }

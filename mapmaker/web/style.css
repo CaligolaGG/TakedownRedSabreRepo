@@ -8,6 +8,7 @@ button:focus-visible,input:focus-visible,select:focus-visible { outline:2px soli
 .go { background:var(--accent); border-color:var(--accent); color:#1b1503; font-weight:600 } .go:hover { background:#efb556 }
 header { display:flex; align-items:center; gap:6px; padding:7px 10px; background:var(--panel); border-bottom:1px solid var(--line); white-space:nowrap; flex-wrap:wrap }
 header label { color:var(--dim); display:flex; align-items:center; gap:4px } header select { padding:3px }
+#level { width:58px; padding:3px 4px } #flags { max-width:150px } textarea { font:inherit; color:inherit; background:#2b3036; border:1px solid var(--line); border-radius:4px; padding:5px 8px; width:100%; min-height:90px; resize:vertical } textarea:focus-visible { outline:2px solid var(--accent); outline-offset:1px }
 #name { width:130px; font-weight:600 } #saved { color:var(--dim); min-width:58px; font-size:12px } .gap { width:8px } .fill { flex:1 }
 .seg { display:inline-flex } .seg button { border-radius:0; margin-left:-1px } .seg button:first-child { border-radius:4px 0 0 4px } .seg button:last-child { border-radius:0 4px 4px 0 }
 .on { background-color:#4a4231!important; border-color:var(--accent)!important; color:#ffe2ac; z-index:1 }

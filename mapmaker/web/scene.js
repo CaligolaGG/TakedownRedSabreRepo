@@ -31,6 +31,20 @@ function texture(file, grey = 0) {
   return textures.get(k);
 }
 
+// Wire glass: the picture is one mesh of the wire, repeated many times over the pane. Wires are solid, the glass between them is not.
+function wireGlass(m) {
+  const k = 'wire' + m.wire + m.tex;
+  if (!textures.has(k)) {
+    const t = new THREE.CanvasTexture(document.createElement('canvas')); t.image.width = t.image.height = 64; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...m.wire); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; textures.set(k, t);
+    const i = new Image(); i.onload = () => {
+      const g = t.image.getContext('2d'); g.drawImage(i, 0, 0, 64, 64); const d = g.getImageData(0, 0, 64, 64), c = [96, 112, 118];
+      for (let q = 0; q < d.data.length; q += 4) { const w = d.data[q] / 255; for (let j = 0; j < 3; j++) d.data[q + j] = c[j] + (150 - c[j]) * w; d.data[q + 3] = 255 * (.38 + .62 * w); }
+      g.putImageData(d, 0, 0); t.needsUpdate = true; onLoad();
+    }; i.src = 'assets/t/' + m.tex;
+  }
+  return new THREE.MeshLambertMaterial({ map: textures.get(k), transparent: true, depthWrite: false, side: THREE.DoubleSide });
+}
+
 const surfaceMats = new Map();
 export function surface(key) {
   if (!surfaceMats.has(key)) {
@@ -68,6 +82,7 @@ export const pivot = m => [(m.lo[0] + m.hi[0]) / 2, (m.lo[1] + m.hi[1]) / 2, m.l
 export const dims = m => m.hi.map((v, i) => v - m.lo[i]);
 
 const look = m => {
+  if (m.wire && m.tex) return wireGlass(m);
   const see = ['Translucent', 'Additive', 'Modulate'].includes(m.blend);
   return new THREE.MeshLambertMaterial({
     map: m.tex ? texture(m.tex) : null, color: m.color && !m.tex ? new THREE.Color(...m.color) : m.tex ? 0xffffff : see ? 0x9fb9c4 : 0x8d9297,
@@ -130,6 +145,24 @@ export function angles(quaternion) {            // the reverse, in degrees
   const X = [m[0], m[2], m[1]], Z = [m[4], m[6], m[5]], Y = [m[8], m[10], m[9]];
   const n = v => { const d = Math.round(v / rad * 10) / 10; return (d % 360 + 360) % 360; };
   return { yaw: n(Math.atan2(X[1], X[0])), pitch: n(Math.asin(Math.max(-1, Math.min(1, X[2])))), roll: n(Math.atan2(-Y[2], Z[2])) };
+}
+
+// The mark of the editor's own flags: a pole with a cloth, and its name above. Only for the editor, never in the game.
+const names = new Map();
+export function flag(name) {
+  const g = new THREE.Group(), F = flag.parts ??= { pole: new THREE.CylinderGeometry(3, 3, 200, 10).translate(0, 100, 0), foot: new THREE.CylinderGeometry(22, 26, 8, 20).translate(0, 4, 0), tip: new THREE.SphereGeometry(6, 12, 8).translate(0, 202, 0),
+    cloth: new THREE.ExtrudeGeometry(new THREE.Shape([[3, 196], [98, 176], [78, 158], [98, 140], [3, 120]].map(p => new THREE.Vector2(...p))), { depth: 3, bevelEnabled: false }).translate(0, 0, -1.5),
+    grey: new THREE.MeshLambertMaterial({ color: 0xc9ced4 }), red: new THREE.MeshLambertMaterial({ color: 0xe0a13a, side: THREE.DoubleSide }) };
+  g.add(new THREE.Mesh(F.pole, F.grey), new THREE.Mesh(F.foot, F.grey), new THREE.Mesh(F.tip, F.grey), new THREE.Mesh(F.cloth, F.red));
+  if (name) {
+    if (!names.has(name)) {
+      const c = document.createElement('canvas'), x = c.getContext('2d'), font = '600 40px "Segoe UI",sans-serif'; x.font = font; const w = Math.ceil(x.measureText(name).width) + 36; c.width = w; c.height = 64;
+      x.fillStyle = '#17191ce0'; x.beginPath(); x.roundRect(0, 0, w, 64, 12); x.fill(); x.font = font; x.fillStyle = '#ffe2ac'; x.textBaseline = 'middle'; x.fillText(name, 18, 34);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; names.set(name, { m: new THREE.SpriteMaterial({ map: t, depthTest: false }), w });
+    }
+    const n = names.get(name), s = new THREE.Sprite(n.m); s.scale.set(n.w * .75, 48, 1); s.position.set(0, 250, 0); s.renderOrder = 6; s.raycast = () => {}; g.add(s);
+  }
+  return g;
 }
 
 const cache = {};

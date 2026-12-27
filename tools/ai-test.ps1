@@ -13,6 +13,8 @@ public class Win{ public struct R{public int L,T,Rt,B;}
 [DllImport("user32.dll")]public static extern bool SetProcessDPIAware();
 [DllImport("user32.dll")]public static extern bool ShowWindow(IntPtr h,int c);
 public struct P{public int X,Y;}
+public struct L{public uint size,time;} [DllImport("user32.dll")]static extern bool GetLastInputInfo(ref L l);
+public static int Idle(){L l=new L();l.size=8;GetLastInputInfo(ref l);return (int)((uint)Environment.TickCount-l.time)/1000;}
 [DllImport("user32.dll")]public static extern bool ClientToScreen(IntPtr h,ref P p);
 [DllImport("user32.dll")]public static extern bool SetForegroundWindow(IntPtr h);
 [DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();
@@ -37,19 +39,26 @@ if (-not $Url) {
 }
 & "$PSScriptRoot\menu-list.ps1"
 $backup = "$root\work\config-backup-$(Get-Date -Format yyyyMMdd-HHmmss)"; Copy-Item "$doc\Config" $backup -Recurse
+$hold = $false
+function Wait-Step($ms) {
+    if (-not $hold) { Start-Sleep -Milliseconds $ms; return }
+    $end = (Get-Date).AddMilliseconds($ms); $w = $c.MainWindowHandle
+    do { if ([Win]::GetForegroundWindow() -ne $w) { [Win]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [void][Win]::SetForegroundWindow($w); [Win]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero) }; Start-Sleep -Milliseconds ([Math]::Max(1, [Math]::Min(150, ($end - (Get-Date)).TotalMilliseconds))) } while ((Get-Date) -lt $end)
+}
 $c = $null; $n = 0; Remove-Item "$doc\Config\TDX-Test*.ini"      # the game's own copies of our test settings, or it would keep using old ones
 try {
     $c = Start-Process "$bin\TakedownGame-Win64-Shipping.exe" -WorkingDirectory $bin -PassThru -ArgumentList $Url, "-INPUTINI=$cfg\TDX-TestInput.ini", "-ENGINEINI=$cfg\TDX-TestEngine.ini", '-windowed', '-ResX=960', '-ResY=540', '-forcelogflush'
     Start-Sleep $Load
     foreach ($line in Get-Content $Steps) {
         if ($line -notmatch '^\s*([\d.]+)\s+(.+)$') { continue }
-        Start-Sleep -Milliseconds ([int]([double]$Matches[1] * 1000)); $do = $Matches[2]; $c.Refresh()
+        $do = $Matches[2]; Wait-Step ([int]([double]$Matches[1] * 1000)); $c.Refresh()
         if ($c.HasExited) { 'game closed by itself'; break }
         if ($do -eq 'shot') {
             $n++; $r = New-Object Win+R; [void][Win]::GetClientRect($c.MainWindowHandle, [ref]$r); if ($r.Rt -le 0) { [void][Win]::ShowWindow($c.MainWindowHandle, 4); Start-Sleep -Milliseconds 700; [void][Win]::GetClientRect($c.MainWindowHandle, [ref]$r) }      # minimised: bring it back
             if ($r.Rt -le 0) { 'no picture'; continue }
             $b = New-Object Drawing.Bitmap $r.Rt, $r.B; $g = [Drawing.Graphics]::FromImage($b); $dc = $g.GetHdc(); [void][Win]::PrintWindow($c.MainWindowHandle, $dc, 3); $g.ReleaseHdc($dc); $b.Save("$root\work\ai\$Map-$n.png"); continue
         }
+        if ($do -eq 'hold') { for ($i = 0; $i -lt 60 -and [Win]::Idle() -lt 8; $i++) { Start-Sleep 1 }; if ([Win]::Idle() -lt 8) { 'the PC is in use: this test has no sound' } else { $hold = $true }; continue }      # sound: the game is silent unless its window is in front. Waits until nobody uses the PC (up to a minute, else it goes on without), then keeps it there until the test ends
         if ($do -match '^(click|move|tap) (-?\d+) (-?\d+)$') {      # real mouse, needs the window in front. click: a place in the window (960 x 540); move: by so much, once the game holds the mouse; tap 0 0: click where it is
             $x = [int]$Matches[2]; $y = [int]$Matches[3]; $kind = $Matches[1]; $w = $c.MainWindowHandle
             if ([Win]::GetForegroundWindow() -ne $w) { [Win]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [void][Win]::SetForegroundWindow($w); [Win]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 500 }

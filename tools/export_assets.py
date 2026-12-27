@@ -31,9 +31,9 @@ GROUPS = [
     ('Office walls', r'cubicle|partition|divider|whiteboard|bulletin|curtain|blind'),
     ('Lab & medical', r'fume|micro|centrif|beaker|flask|incub|lab|hood|tank|cryo|specimen|biohaz|freezer|fridge|refrig|sink|glassware'),
     ('Electronics', r'antenna|video|outlet|scale|wires|comput|monitor|server|keyboard|mouse|phone|printer|copier|tv|screen|laptop|camera|console|projector|router|switch|panel|electr|battery|generator|ups|fuse|breaker'),
-    ('Lights', r'light|lamp|sconce|flo\d|recessed|fixture|exit'),
+    ('Lights', r'(?<!sky)light|lamp|sconce|flo\d|recessed|fixture|exit'),
     ('Crates & barrels', r'crate|box|barrel|pallet|container|drum|bin|trash|garbage|dumpster|bag|can(?![a-z])|cart|dolly|tire'),
-    ('Doors & windows', r'door|window|glass|garage|pane|entrance|gate(?!way)'),
+    ('Doors & windows', r'door|window|skylight|lobwin|glass|garage|pane|entrance|gate(?!way)'),
     ('Stairs & railings', r'stair|rail|ladder|step|catwalk|ramp|handrail|elevator'),
     ('Pipes & vents', r'pipe|duct|vent|valve|hvac|sprinkler|conduit|pump|boiler|chiller|ahu|fan'),
     ('Plants', r'elephant|plant|tree|bush|foliage|fern|grass|palm|shrub|planter|ivy|flower'),
@@ -44,7 +44,7 @@ GROUPS = [
     ('Building pieces', r'wall|column|floor|ceiling|beam|roof|arch|trim|pillar|tile|soffit|panel|clg|fence|retain|truss|walkway|hall|office|room|overlook|lattice|guardhouse|cafe|corner|concrete|curb|facade|mullion|shoothouse|plywood|support|struct'),
 ]
 # Glass splinters, skies, landscapes and building shells that only fit their own map.
-SKIP = re.compile(r'^FX_|Broken|Sky|Mountain|Landscape|backdrop|_State\d|MapTemplates|blocker', re.I)
+SKIP = re.compile(r'^FX_|Broken|Sky(?!light)|Mountain|Landscape|backdrop|_State\d|MapTemplates|blocker', re.I)
 # The parts of the mission objectives (OBJECTIVES in mapmaker/web/geometry.js). They get no source map, which keeps them out of the Objects list.
 OBJECTIVES = ['PT_Props_Objectives_P.Mesh.PT_Props_SM_' + n for n in ('BombArmed', 'BombDisArmed', 'ServerKeyboard', 'ServerMonitor')] + ['TD_Common_Objective_Props.Mesh.' + n for n in (
     'TD01_SM_BreakerObjective', 'TD01_SM_BreakerFlap', 'TD01_SM_KeyBoard', 'TD02_SM_SatObjective', 'TD_OP_BriefCase', 'TD_OP_ManillaFolder', 'TD_OP_PortableHD', 'TD_OP_PortableHD_damaged')]
@@ -137,8 +137,9 @@ def export_mesh(job):
         pkgs |= m['pkgs']
         t = A.base_color(m)
         grey = '|grey' if m['num'].get('Desaturation', 0) >= .5 else ''        # the game takes the color out
+        wire = dict(wire=[m['num'].get('Diffuse %s Tile' % x, 20) for x in 'UV']) if 'GlassWire' in m['master'] else {}      # how often the wire repeats; 20 is what the material itself says
         mats.append(dict(tex=A.full_name(t) + grey if t else None, color=tint(m), first=s[2], count=s[3] * 3, two=m['two'],
-                         blend=m['blend'].replace('BLEND_', ''), name=A.full_name(loc)))
+                         blend=m['blend'].replace('BLEND_', ''), name=A.full_name(loc), **wire))
     # A package the editor does not have at all only costs a picture: nothing of it ends up in a map.
     bad = sorted(k for k in pkgs if not A.matches(k) and k in fm.FILES)
     if bad:

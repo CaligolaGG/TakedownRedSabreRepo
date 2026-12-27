@@ -1,0 +1,30 @@
+0 God | Invisible true
+0.5 hold
+0.1 BugItGo -1600 0 92 -1000 49152 0 | Walk
+0.8 StartFire
+0.05 StopFire
+0.4 shot
+0.3 StartFire
+0.35 StopFire
+0.25 shot
+0.1 BugItGo -790 0 92 -3500 49152 0 | Walk
+0.8 StartFire
+0.05 StopFire
+0.4 shot
+0.3 StartFire
+0.35 StopFire
+0.25 shot
+0.1 BugItGo -520 0 92 -2500 49152 0 | Walk
+0.8 StartFire
+0.05 StopFire
+0.4 shot
+0.3 StartFire
+0.35 StopFire
+0.25 shot
+0.1 BugItGo -250 0 92 -2500 49152 0 | Walk
+0.8 StartFire
+0.05 StopFire
+0.4 shot
+0.3 StartFire
+0.35 StopFire
+0.25 shot

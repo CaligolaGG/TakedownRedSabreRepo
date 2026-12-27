@@ -20,23 +20,31 @@ function tris(list) {                                 // {pos, idx, matrix} piec
 
 export async function buildWorld(map) {
   const scene = new THREE.Scene(), pieces = [], doors = [], enemies = [], goals = []; scene.background = G.SKIES[map.sky] ? S.sky(map.sky) : new THREE.Color(0x05070a);
-  const cache = new Map();
   for (const b of G.solids(map.items)) {
     const m = S.solidMesh(b); m.updateMatrixWorld(); m.matrixAutoUpdate = false; if (b.mat !== 'Invisible') scene.add(m);
     pieces.push({ pos: m.geometry.attributes.position.array, idx: m.geometry.index.array, matrix: m.matrixWorld });
   }
+  for (const it of map.items) if (it.type === 'stairs' && G.ramp(it)) {       // what feet touch on stairs, as in the game
+    const side = G.ramp(it).map(([x, z]) => [-1, 1].map(k => { const [px, py] = G.rot(x, k * it.d / 2, it.yaw || 0); return [it.x + px, it.z + z, it.y + py]; })).flat();
+    pieces.push({ pos: side.flat(), idx: [0, 1, 7, 0, 7, 6, 6, 7, 5, 6, 5, 4], matrix: new THREE.Matrix4() });
+  }
+  const breaks = [], here = new Set(G.draw(map));       // the objectives of this round
   // Equal objects are drawn in one go, which keeps the big maps of the game fluent. Mirrored ones need a group of their own.
   const sets = new Map(), flip = new THREE.Matrix4().makeScale(-1, 1, 1);
   await Promise.all([...new Set(map.items.filter(i => i.type === 'prop').map(i => i.model))].map(S.model));
   for (const it of map.items) if (it.type === 'prop') {
-    const m = await S.model(it.model); if (!m) continue; const at = S.matrix(it), mirror = at.determinant() < 0, k = it.model + mirror + JSON.stringify(it.mats || 0);
+    const m = await S.model(it.model); if (!m) continue;
+    if (G.breakable(it) && m.solid) {              // on its own, so that it can go
+      const o = new THREE.Mesh(m.g, S.matsOf(it, m).map(x => x.clone())); o.matrixAutoUpdate = false; o.matrix.copy(S.matrix(it)); o.userData.shared = true; scene.add(o);
+      breaks.push({ it, mesh: o, solid: tris([{ ...m.solid, matrix: o.matrix }]), left: G.toughness(it) / 70, all: G.toughness(it) / 70, keep: !!G.BREAKS[it.model]?.keep }); continue;
+    } const at = S.matrix(it), mirror = at.determinant() < 0, k = it.model + mirror + JSON.stringify(it.mats || 0);
     if (!sets.has(k)) sets.set(k, { m, it, mirror, list: [] }); sets.get(k).list.push(at); if (m.solid && !it.thru) pieces.push({ ...m.solid, matrix: at });
   }
   for (const { m, it, mirror, list } of sets.values()) {
     const o = new THREE.InstancedMesh(m.g, S.matsOf(it, m), list.length); list.forEach((q, i) => o.setMatrixAt(i, mirror ? flip.clone().multiply(q) : q)); if (mirror) { o.matrixAutoUpdate = false; o.matrix.copy(flip); } o.userData.shared = true; scene.add(o);
   }
   for (const it of map.items) {
-    if (it.type === 'goal' && G.GOALS[it.kind]) {
+    if (it.type === 'goal' && G.GOALS[it.kind] && here.has(it)) {
       const k = G.GOALS[it.kind], g = await S.goal(it); g.position.copy(V(it.x, it.y, it.z)); g.rotation.y = -(it.yaw || 0) * Math.PI / 180; if (it.kind === 'Extract') { g.scale.set(it.r || 200, 60, it.r || 200); g.visible = false; }
       scene.add(g); g.updateMatrixWorld(true); for (const q of g.userData.parts) if (q.solid) pieces.push({ ...q.solid, matrix: q.mesh.matrixWorld });
       goals.push({ it, k, g, parts: g.userData.parts, at: k.at && G.goalSpot(it), need: G.goalTime(it), t: 0, done: false });
@@ -59,7 +67,7 @@ export async function buildWorld(map) {
   }
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8a857c, 1.15));
   const lamps = G.lights(map.items).map(l => ({ ...l, p: V(l.x, l.y, l.z) }));
-  return { scene, world: tris(pieces), doors, enemies, goals, win: map.win, lamps, fixed: pieces.length };
+  return { scene, world: tris(pieces), doors, enemies, goals, breaks, win: map.win, lamps, fixed: pieces.length };
 }
 
 // Sliding doors open for whoever comes near and close when nobody is left, as in the game. me: the player's body, if there is one.
@@ -79,7 +87,9 @@ export function work(w, me, dt, using) {
 }
 export function shoot(w, me) {                      // hard drives: the nearest one in the line of sight
   const cos = Math.cos(me.pitch), dir = new THREE.Vector3(-Math.sin(me.yaw) * cos, Math.sin(me.pitch), -Math.cos(me.yaw) * cos), from = me.pos.clone(); from.y += me.eye;
-  const ray = new THREE.Raycaster(from, dir), wall = me.cast(from, dir, 1e5)?.distance ?? Infinity;
+  const ray = new THREE.Raycaster(from, dir), hitAt = me.cast(from, dir, 1e5), wall = hitAt?.distance ?? Infinity;
+  const b = w.breaks.find(q => q.solid && q.solid === hitAt?.of);       // a bullet does about 70 damage
+  if (b && --b.left <= b.all / 2) { for (const m of b.mesh.material) m.color.multiplyScalar(b.left <= 0 && b.keep ? .15 : .75); if (b.left <= 0 && !b.keep) { b.mesh.visible = false; b.solid = null; } }
   const hit = w.goals.filter(q => q.k.shoot && !q.done).map(q => ({ q, d: ray.intersectObjects(q.parts.filter(p => p.when === 'on').map(p => p.mesh))[0]?.distance ?? Infinity })).sort((a, b) => a.d - b.d)[0];
   if (hit && hit.d < Infinity && hit.d < wall + 5) finish(hit.q);
 }
@@ -108,8 +118,8 @@ export function patrol(w, dt, me) {
 
 export class Walker {                                 // the player's body; no drawing here, so it can be checked on its own
   constructor(w, spawn) { this.w = w; this.pos = V(spawn.x, spawn.y, spawn.z + 2); this.vel = new THREE.Vector3(); this.yaw = -spawn.yaw * Math.PI / 180 - Math.PI / 2; this.pitch = 0; this.height = P.stand; this.eye = P.eyeStand; this.ground = false; this.lean = 0; }
-  bvhs() { return [this.w.world, ...this.w.doors.filter(d => d.t === 0 || d.t === 1).map(d => d.solid)].filter(Boolean); }
-  cast(o, dir, far) { const r = new THREE.Ray(o, dir); let best = null; for (const b of this.bvhs()) { const h = b.raycastFirst(r, THREE.DoubleSide); if (h && h.distance <= far && (!best || h.distance < best.distance)) best = h; } return best; }
+  bvhs() { return [this.w.world, ...this.w.breaks.map(b => b.solid), ...this.w.doors.filter(d => d.t === 0 || d.t === 1).map(d => d.solid)].filter(Boolean); }
+  cast(o, dir, far) { const r = new THREE.Ray(o, dir); let best = null; for (const b of this.bvhs()) { const h = b.raycastFirst(r, THREE.DoubleSide); if (h && h.distance <= far && (!best || h.distance < best.distance)) { best = h; best.of = b; } } return best; }
   floor(reach) {                                      // highest walkable ground under the feet
     let y = -Infinity; const down = new THREE.Vector3(0, -1, 0), o = new THREE.Vector3();
     for (let i = 0; i < 9; i++) {
@@ -176,13 +186,23 @@ export async function playTest(map, renderer, store) {
   const fit = () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.fov = 2 * Math.atan(Math.tan(P.fov * Math.PI / 360) / cam.aspect) * 180 / Math.PI; cam.updateProjectionMatrix(); }; fit(); on(window, 'resize', fit);
   $('p-run').checked = store.get('run', false); $('p-jump').checked = store.get('jump', false);
   $('p-run').onchange = e => store.set('run', e.target.checked); $('p-jump').onchange = e => store.set('jump', e.target.checked);
+  const bottom = Math.min(0, ...map.items.map(i => i.z || 0)) - 3000;      // below this one has fallen out of the map
   let live = false, free = false, done; const finished = new Promise(r => { done = r; });
-  const go = async () => { keys.clear(); live = true; $('start').hidden = true; try { await canvas.requestPointerLock(); free = false; } catch { free = true; } };       // no mouse lock: hold the button to look
+  // The mouse has to be locked, or turning ends at the edge of the screen. After Esc the browser refuses that for more than a second, so it is asked again
+  // until it works. Raw movement where there is any: the ordinary way sometimes jumps back. free: no lock at all (some embedded browsers), hold a button to look.
+  const wait = ms => new Promise(r => setTimeout(r, ms)), locked = () => document.pointerLockElement === canvas; let asking = false;
+  const ask = async () => { try { await canvas.requestPointerLock({ unadjustedMovement: true }); } catch (e) { if (e.name !== 'NotSupportedError') return; try { await canvas.requestPointerLock(); } catch { } } };
+  const lock = async () => {
+    if (asking || locked()) return; asking = true;
+    for (let i = 0; i < 6 && live && !locked(); i++) { if (i) await wait(350); await ask(); if (!locked()) await wait(50); }
+    asking = false; free = live && !locked(); if (locked() && !live) document.exitPointerLock();
+  };
+  const go = () => { keys.clear(); live = true; $('start').hidden = true; lock(); };
   const pause = () => { live = false; keys.clear(); $('start').hidden = false; $('p-go').textContent = 'Continue'; };
   $('p-go').textContent = 'Start'; $('p-go').onclick = go; $('p-exit').onclick = () => done(); $('p-go').focus();
-  on(document, 'pointerlockchange', () => { if (!document.pointerLockElement && live && !free) pause(); });
-  on(document, 'mousemove', e => { if (live && (document.pointerLockElement || e.buttons)) { me.yaw -= e.movementX * .0022; me.pitch = Math.max(-1.5, Math.min(1.5, me.pitch - e.movementY * .0022)); } });
-  on(document, 'mousedown', e => { if (live && e.button === 0) shoot(w, me); });
+  on(document, 'pointerlockchange', () => { if (locked()) free = false; else if (live && !asking) pause(); });
+  on(document, 'mousemove', e => { if (live && (locked() || free && e.buttons) && Math.abs(e.movementX) < innerWidth / 2) { me.yaw -= e.movementX * .0022; me.pitch = Math.max(-1.5, Math.min(1.5, me.pitch - e.movementY * .0022)); } });
+  on(document, 'mousedown', e => { if (!live) return; if (!locked()) lock(); if (e.button === 0) shoot(w, me); });
   on(window, 'keydown', e => { if (!live) { if (e.code === 'Escape') done(); return; } e.preventDefault(); if (e.code === 'Escape') return pause(); if (e.repeat) return; keys.add(e.code); if (e.code === 'Space') { const d = me.door(); if (d && (d.t === 0 || d.t === 1)) d.open = !d.open; } });
   on(window, 'keyup', e => keys.delete(e.code)); on(window, 'blur', () => keys.clear());
   let last = performance.now(), raf = 0, tab = 0;
@@ -193,12 +213,12 @@ export async function playTest(map, renderer, store) {
     if (live) patrol(w, dt, me);
     if (live) work(w, me, dt, K('Space'));
     if (live) me.tick(dt, { f: K('KeyW') - K('KeyS'), r: K('KeyD') - K('KeyA'), run: $('p-run').checked !== (K('ShiftLeft') || K('ShiftRight')), sprint: K('ControlLeft'), crouch: K('KeyC'), jump: K('KeyJ') && $('p-jump').checked, lean: K('KeyE') - K('KeyQ') });
-    if (me.pos.y < -3000) { const s = spawns[0]; me.pos.copy(V(s.x, s.y, s.z + 2)); me.vel.set(0, 0, 0); }
+    if (me.pos.y < bottom) { const s = spawns[0]; me.pos.copy(V(s.x, s.y, s.z + 2)); me.vel.set(0, 0, 0); }
     const sx = Math.cos(me.yaw), sz = -Math.sin(me.yaw); cam.position.set(me.pos.x + sx * me.lean * 32, me.pos.y + me.eye - Math.abs(me.lean) * 5, me.pos.z + sz * me.lean * 32); cam.rotation.set(me.pitch, me.yaw, -me.lean * P.lean * Math.PI / 180);
     if (now - tab > 200) {
       tab = now; const near = w.lamps.sort((a, b) => a.p.distanceToSquared(cam.position) - b.p.distanceToSquared(cam.position));
       lamps.forEach((l, i) => { const q = near[i]; l.position.copy(q.p); l.distance = q.radius * 1.3; l.intensity = q.bright * 4; l.color.set(q.color); });
-      const d = live && me.door(); const q = live && nearGoal(w, me); $('todo').textContent = todo(w); $('use').textContent = q ? q.t ? `${q.k.verb}: ${Math.min(99, Math.round(q.t / q.need * 100))}%` : `Hold Space: ${q.k.verb.toLowerCase()}` : d ? `Space: ${d.open ? 'close' : 'open'} door` : ''; $('stats').textContent = `${Math.round(Math.hypot(me.vel.x, me.vel.z))} units/s   Esc: pause`;
+      const d = live && me.door(); const q = live && nearGoal(w, me); $('todo').textContent = todo(w); $('use').textContent = live && !locked() ? 'Click to hold the mouse' : q ? q.t ? `${q.k.verb}: ${Math.min(99, Math.round(q.t / q.need * 100))}%` : `Hold Space: ${q.k.verb.toLowerCase()}` : d ? `Space: ${d.open ? 'close' : 'open'} door` : ''; $('stats').textContent = `${Math.round(Math.hypot(me.vel.x, me.vel.z))} units/s   Esc: pause`;
     }
     renderer.render(w.scene, cam);
   };

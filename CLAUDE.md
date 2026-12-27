@@ -2,7 +2,7 @@
 
 Goal: make custom maps for Takedown: Red Sabre (Unreal Engine 3, 2013) with our own simple map maker, because the official level editor is too complicated for the user. **The user's main use is co-op Tango Hunt, usually alone**, sometimes with friends on our own dedicated server.
 
-Status (2026-12-26): the whole chain works. A map drawn in the browser editor becomes a lit, playable map for solo and for the server, with working doors (hinged and sliding), stairs, a sky, enemy patrols, chosen enemy weapons, mission objectives and a map menu in the game (`F2`). Tested solo and with two game copies on one PC (one hosting inside the game). Not tested yet: a second PC, Radmin VPN, more than two players, breaching doors.
+Status (2026-12-27): the whole chain works. A map drawn in the browser editor becomes a lit, playable map for solo and for the server, with working doors (hinged and sliding), stairs, a sky, enemy patrols, chosen enemy weapons, mission objectives (all or some at random), breakable objects and a map menu in the game (`F2`). Tested solo and with two game copies on one PC (one hosting inside the game). Not tested yet: a second PC, Radmin VPN, more than two players, breaching doors.
 
 Documents, keep them in step with changes:
 
@@ -31,7 +31,10 @@ Our own 3D editor, made for co-op Tango Hunt. It runs in the browser from a smal
 - `mapmaker\maps\*.json` saved maps (`.bak` is the previous save). `mapmaker\built\*.txt` enemy counts of built maps.
 - `mapmaker\web\assets`: 1,258 models from all the game's maps plus surface pictures, written by `tools\export_assets.py` (30 s). Extracted game content: don't publish it.
 - **Build for game** saves `work\TDX_<name>.json`, then runs `tools\build-maker-map.ps1` > `build-map.ps1`: `make_maker_map.py` (source files) > editor (import, paths, light) > `navmesh.py --no-drops` > `check_map.py` > `patrols.py` (routes, weapons, sliding doors, objectives) > cooking for server and game > `check_doors.py` > `install_map.py`. Play with `play.bat`.
-- Units are Unreal's. The browser swaps Y and Z. Object positions are the middle of the underside, not the model's own origin.
+- Units are Unreal's. The browser swaps Y and Z. Object positions are the middle of the underside, not the model's own origin. Storeys are numbered from 0 (`levelBase`, `levelOf`), without a limit in both directions; the field shows them from 1.
+- Editor flags are items `{type: 'flag', name, note}`; everything outside the editor ignores them.
+- **Mouse in the walk test:** without pointer lock, turning ends at the edge of the screen. The browser refuses the lock for over a second after Esc, so `lock()` in `play.js` asks several times and again at every click. It asks for raw movement first, because the ordinary kind can jump back.
+- **Wire glass:** materials of the master `GlassWire` repeat their picture 20 to 100 times (`wire` in `assets.json`); drawn once, the wire was too big to be seen. Beware of rules by name: the ones that leave out skies also left out the skylights.
 
 Facts behind it:
 
@@ -42,7 +45,7 @@ Facts behind it:
 - The real game has no jump: `JumpZ` is 0 and `Space` is "use". Movement: radius 34, height 180 (crouched 144), step 30, walk 200, run 400, sprint 600, crouch 150, sideways x0.5, backwards x0.4, gravity 750.
 - Enemies spawn once per `TDTeamPlayerStart`; a taken spot is refused, so never ask for more enemies than spawns.
 - Build times: about 80 seconds without lighting, 2.5 minutes for `Demo`, 4 minutes for a room with 60 detailed objects. All objects at once (535 then) took over 10 minutes of lighting and was stopped (it loads fine unlit, without a crash).
-- The example map `Demo`: 7 rooms on 2 storeys, 6 doors of different kinds (one air lock), 9 enemies, 3 patrols, 4 chosen weapons, 3 objectives (bomb, server, hard drive). It is rebuilt for every new feature.
+- The example map `Demo`: 7 rooms on 2 storeys, 6 doors of different kinds (one air lock), 9 enemies, 3 patrols, 4 chosen weapons, 3 objectives (bomb in one of three places, server and hard drive in one of two), one breakable pane of glass. It is rebuilt for every new feature.
 - `Office_AI` (17 rooms, 20 doors, 13 enemies on 24 spawns) and `Depot_AI` (14 rooms, 16 doors, 14 enemies on 25 spawns): two storeys each, made by `work\ai\maps_ai.mjs`. Running it with `save` again overwrites changes made in the map maker.
 - Names may contain `_`, so scripts must not take `TDX_Foo_AI` for a layer of `TDX_Foo`: `build-map.ps1`, `install_map.py` and `pack-map.ps1` look for the known layer names.
 - `"nolight":1` in `work\TDX_<name>.json` skips the lighting for quick technical tests.
@@ -56,13 +59,30 @@ Facts behind it:
 
 ### Sliding doors (tested in the real game, 2026-12-25)
 
-- Entries of `DOORS` with `slide` (`AirLock`, `SlideGlass`, `SlideSteel`): own opening size, moving parts `leaf`, fixed `frame`, distance `slide`, `sound`. They are not in the door layers and have no limit. `compile()` gives `slideDoors` with final positions, and leaves them out of `doorTypes`.
-- Copied from Biolab's `PT_PF_DoorSlideAirlock_Seq*` (`TD00_S_Doors`): touch event of an area > `SeqAct_Interp` Play (rate 1.3, 1 s track), "Empty" > Reverse, plus the `A_Props` sounds. The prefab of the same name in the editor's package is an older version with a use key.
+- Entries of `DOORS` with `slide` (`AirLock`, `SlideGlass`, `SlideSteel`): own opening size, moving parts `leaf`, fixed `frame`, distance `slide`. They are not in the door layers and have no limit. `compile()` gives `slideDoors` with final positions, and leaves them out of `doorTypes`.
+- Copied from Biolab's `PT_PF_DoorSlideAirlock_Seq*` (`TD00_S_Doors`): touch event of an area > `SeqAct_Interp` Play (rate 1.3, 1 s track), "Empty" > Reverse, plus the `A_Props` sounds.
+- **Sound:** all three kinds use Biolab's air lock sounds (wish of the user). An event only sounds when a loaded bank contains it: the bank its object names (`A_Props`) has just the office door, the air lock is in `A_TD00_environment`. So `Board.bank()` in `goals.py` loads that one at the start of the map, on every player's PC. Until 2026-12-27 these doors were silent: `AkEvent` and `AkBank` are classes of `Engine`, not of `AkAudio`, and the cooker drops a reference with the wrong class without a word. `install_map.py` now checks for that. `python work\ai\bank.py <event>...` shows which bank has an event. The prefab of the same name in the editor's package is an older version with a use key.
 - `make_maker_map.py` `sliding_door()` places `InterpActor` `SlideLeaf_n_k`, the frame, and a `Trigger` `SlideArea_n` (radius `SENSOR` 190). `patrols.py` `slide()` writes the logic. Parts move relative to their own rotation, so `move` differs per part.
 - The leaves are listed in the pylon's `OnBuild_DisableCollisionForThese`, otherwise the closed doors cut the enemy walkways.
 - `SeqAct_Interp` objects end with one extra empty list (4 zero bytes) after the properties. Without it the cooker crashes with "Bad export index". `python work\ai\tails.py <packages>` shows such endings per class.
 - The leaf is 14 thick so it disappears in a 16 thick wall. `slideRoom()` checks the wall beside the door; the editor turns the door by itself when only the other side has room (`roomy()`).
 - Test: `node work\ai\slide.mjs [light]` makes a room with all kinds and enemies walking through; `python work\ai\slides.py AITest` shows each door's movement over time.
+
+### Stairs feel like a ramp (tested in the real game, 2026-12-27)
+
+- `ramp()` in `geometry.js`: an invisible slope that touches the edge of every step. In the game it is the `BlockingVolume` `StairRamp*` (`stair_helpers()`), which stops people but not bullets; the editor's test walks on it too. Every step used to lift the view with a jerk.
+- Over 45 degrees nobody can walk on a slope (`WalkableFloorZ` 0.7), so such stairs stay steps.
+
+### Things that break (tested in the real game, 2026-12-27)
+
+- An object with `breaks` (and `tough`: a key of `TOUGH`). `BREAKS` in `geometry.js` lists the 40 models with an effect in the stock maps, found with `work\ai\breaks.py` and `panes.py`: cracked surface, effect, what is left, or `keep` for screens. The editor ticks `breaks` for these when they are placed, and `stock_maps.py` keeps it for those that break in the original (417 in HQ).
+- Stock logic: `InterpActor` > TakeDamage 100 > `SetMaterial` (cracks) > TakeDamage 100 > emitter, loose `...Broken` piece, `Destroy`. Ours (`tools\breaks.py`) uses one event at 100 and one at 200, and hides the object without collision instead of deleting it, so players who join later see the same.
+- `kit()` chooses for all other objects: glass gets the effect of the HQ pane most like it, placed over its middle (`BreakAt_n`), the rest one of two general effects.
+- Rifle bullets do 40 to 100 damage. Breakable objects cast no baked shadow, or it would stay behind.
+- Numbers of our logic objects: patrols from 900, objectives from 5000 and their events 8000 + n, sliding doors' bank 15000, breaking things from 20000. The menu switches off by number (`Quiet`), so keep these ranges apart.
+- Two players (tested 2026-12-27): both see the same broken things and the same objectives, also who joins later. A thing hidden before the match stayed solid on the guest's PC; `TDXMenu.Soften()` cures that there (written after that test, not tested yet).
+- Not tested: how the sliding doors sound since the class of the events was corrected. Do it when the PC is free: `batch-breaks.ps1 -Do new,glass,biolab`, then `python work\ai\compare.py biolab new glass` must show the same bursts for all three.
+- Tests: `node work\ai\breaks.mjs light` (all kinds, air locks, stairs, random objectives), then `work\ai\batch-breaks.ps1` from the Terminal panel; `effects.mjs` compares effects.
 
 ### Skies (tested in the real game, 2026-12-25)
 
@@ -83,6 +103,8 @@ Facts behind it:
 - What changes when an objective is done is made of two sets of parts (`GoalOn_*`, `GoalOff_*`), one hidden: hiding reaches all players over the network, changed materials only partly. `TDObj_Bomb`'s own models stay black in baked light, so they are not used.
 - Yellow arrows: `LensFlareSource` with `TD_Common_ObjectiveMarkers.Markers.TD_Common_LF_Arrow2` / `..._ArrowExtract`. They are hidden behind solid things.
 - Hostages: only the two ship workers have the kneeling pose, the scientist stands like a soldier.
+- **Only some take part:** `map.appear` = `{Bomb: 2}`. `mission().picks` goes into the menu actor as `Picks` (`2:0,3,5;...`). `TDXMenu.Draw()` picks anew for every match, switches off the events of the others (number 8000 + n), hides their parts, lowers the `TDXTotal` variable, and keeps their `TDObj_Bomb` inactive (`KeepOut`, because the bomb mode activates all at the start). Every kind works; of several extraction zones (`GoalZone_n`, entry `1z:...`) it is always one, and it doesn't count for `TDXTotal`. Logic variables that point to a removed thing are emptied, or the logic would show a zone's arrow again. In Tango Hunt all objectives are hidden that way. So all parts are movable objects without a baked shadow, also the fixed ones (`GoalFix_*`).
+- Test without opening the game: `node work\ai\pick-all.mjs` (all kinds three times), build `AITest`, then `work\ai\server-check.ps1` runs the server hidden and shows what was drawn.
 - Study tools in `work\ai`: `objs.py` (which stock maps use which objective classes), `bombs.py` (all stock objectives), `graph.py <map>` (what leads to messages and results), `sounds.py`. Tests: `goals.mjs` (all kinds), `goals2.mjs [coop]` (winning, losing), steps in `steps-goals.txt`, `steps-win.txt`, `steps-lose.txt`; `recook.ps1` packs again without the editor.
 
 ### The menu in the game (`F2`) and hosting (tested 2026-12-26)
@@ -103,7 +125,7 @@ Facts behind it:
 - `play.ps1` starts Steam if it is off. **Test with Steam on:** without it the game runs too, but as "Player", in English, and hosting behaves differently.
 - The game's start movies take 17 s; the menu appears after them.
 - `share\TDX_Maps.zip` (`tools\pack-map.ps1`, brought up to date by every `play.bat`): maps, `TDXMenu.u`, a map list without our address, and `play.bat`, which also works in a friend's game folder.
-- Tests: `ai-test.ps1` and `coop-test.ps1` know `key F2`, `key Enter`..., `ai-test.ps1` also `click x y` and `move x y`. Steps: `steps-play.txt`, `steps-play2.txt` (stock map, back to the main menu), `steps-join.txt` (nobody there), `steps-mouse.txt`, `coop-play.txt` (hosting, joining, changing the map), `coop-versus.txt`, `coop-versus2.txt` (against each other), `all-stock.ps1` (every stock map), `play-check.ps1` (the real `play.bat`; `-Bat` for a friend's folder). Start in the main menu with `-Url "TakedownEntry?Mutator=TDXMenu.TDXMutator" -Load 23`. `python work\ai\pics.py <name>` puts the pictures side by side. The scripts put the player's settings back afterwards.
+- Tests: `ai-test.ps1` and `coop-test.ps1` know `key F2`, `key Enter`..., `ai-test.ps1` also `click x y` and `move x y`. Steps: `steps-play.txt`, `steps-play2.txt` (stock map, back to the main menu), `steps-join.txt` (nobody there), `steps-mouse.txt`, `coop-play.txt` (hosting, joining, changing the map), `coop-versus.txt`, `coop-versus2.txt` (against each other), `all-stock.ps1` (every stock map), `play-check.ps1` (the real `play.bat`; `-Bat` for a friend's folder). Start in the main menu with `-Url "TakedownEntry?Mutator=TDXMenu.TDXMutator" -Load 23`. `python work\ai\pics.py <name>` puts the pictures side by side. Sound: `work\ai\sound-test.ps1` records only the game (never the whole PC: the user may be listening to something), `hear.py` shows it. The game is silent unless its window is in front, so the step `hold` keeps it there, but only when nobody is using the PC. The scripts put the player's settings back afterwards.
 - `work\ai\wait-free.sh` waits until nobody uses editor, game or server; `menu-round.sh <map>...` packs maps again.
 
 ### Models whose materials the game has no shaders for

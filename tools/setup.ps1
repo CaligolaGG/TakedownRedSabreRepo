@@ -85,11 +85,11 @@ try {
         Invoke-Python "$root\tools\align_packages.py" | Select-Object -Last 1
         Set-Done 'packages'
     }
-    if (-not (Done 'models2')) { Invoke-Python "$root\tools\substitute.py" | Select-Object -Last 1; Set-Done 'models2' }      # the number goes up when older copies need it again
+    if (-not (Done 'models3')) { Invoke-Python "$root\tools\substitute.py" | Select-Object -Last 1; Set-Done 'models3' }      # the number goes up when older copies need it again
 
     "`n4. Taking models and pictures out of the game for the map maker"
-    if (Done 'assets2') { '   already done' } else { Invoke-Python "$root\tools\export_assets.py" | Select-Object -First 1; Set-Done 'assets2' }
-    if (Done 'stock-maps') { '   game maps: already done' } else { Invoke-Python "$root\tools\stock_maps.py" | Out-Null; Set-Done 'stock-maps'; "   the game's own maps can be opened in the map maker" }
+    if (Done 'assets3') { '   already done' } else { Invoke-Python "$root\tools\export_assets.py" | Select-Object -First 1; Set-Done 'assets3' }
+    if (Done 'stock-maps2') { '   game maps: already done' } else { Invoke-Python "$root\tools\stock_maps.py" | Out-Null; Set-Done 'stock-maps2'; "   the game's own maps can be opened in the map maker" }
     Invoke-Python "$root\tools\draft_skies.py"
 
     "`n5. First start of the level editor (a window opens and closes by itself: leave it alone)"

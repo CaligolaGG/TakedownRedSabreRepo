@@ -108,7 +108,7 @@ def meshes(p):
 
 
 FAMILY = {'00': 'Biolab', '01': 'Facility', '02': 'Radar Base', '03': 'Cargo Ship', '04': 'HQ', '05': 'Killhouse', '10': 'Radar Base', '12': 'HQ', '13': 'Cargo Ship'}
-SKY = re.compile(r'sky|blocker|ocean|backdrop|clouds|LightCone|Godray', re.I)           # skies are the map maker's own, blockers only close off parts for other modes
+SKY = re.compile(r'sky(?!light)|blocker|ocean|backdrop|clouds|LightCone|Godray', re.I)           # skies are the map maker's own, blockers only close off parts for other modes
 
 
 def needs(name):
@@ -233,6 +233,7 @@ def convert(name):
             if own: it['mats'] = own
             if opt['thru']: it['thru'] = True
             if opt['noshadow']: it['noshadow'] = True
+            if cls == 'InterpActor' and m['id'] in SLIDE['breaks'] and not opt['thru']: it['breaks'] = True      # glass and screens that can be shot, as in the original
             items.append(it)
             if not opt['thru']:
                 if model not in solid: solid[model] = collision(m)
@@ -284,8 +285,8 @@ def start(slide): SLIDE.update(slide)
 
 if __name__ == '__main__':
     import subprocess
-    js = "import('file:///%s/mapmaker/web/geometry.js').then(G=>console.log(JSON.stringify(G.DOORS.AirLock.leaf[0])))" % A.ROOT.replace(os.sep, '/')
-    v = json.loads(subprocess.check_output(['node', '-e', js])); slide = dict(x=v[1], y=v[2], z=v[3], turn=v[4]); names = sys.argv[1:] or list(MAPS)
+    js = "import('file:///%s/mapmaker/web/geometry.js').then(G=>console.log(JSON.stringify([...G.DOORS.AirLock.leaf[0],Object.keys(G.BREAKS)])))" % A.ROOT.replace(os.sep, '/')
+    v = json.loads(subprocess.check_output(['node', '-e', js])); slide = dict(x=v[1], y=v[2], z=v[3], turn=v[4], breaks=set(v[-1])); names = sys.argv[1:] or list(MAPS)
     with ProcessPoolExecutor(6, initializer=start, initargs=(slide,)) as ex: res = list(ex.map(convert, names))
     for _, text in res: print(text)
     if not sys.argv[1:]: json.dump([r for r, _ in res], open(os.path.join(OUT, 'index.json'), 'w'), indent=1)

@@ -18,12 +18,12 @@ export const DOORS = {
   Basement: { name: 'Metal, basement', model: 'PT_Props_Doors_P.Animated.PT_Props_SM_DoorsBasement', turn: 0, scale: [1, 1, 1] },
   Blue: { name: 'Metal, blue', model: 'TD-1_Doors_P.Mesh.TD-1_SM_DoorsMetalBlue', turn: 180, scale: [1, 1, 1] },
   Steel: { name: 'Steel', model: 'TD-2_Doors.Mesh.TD02_MetalDoorRotate', turn: 0, scale: [1, 1, 1] },
-  AirLock: { name: 'Air lock (Biolab)', model: AIRLOCK + 'Animated.PT_Props_SM_AirLockDoor', slide: 154, w: 168, h: 258, sound: 'airlock',
+  AirLock: { name: 'Air lock (Biolab)', model: AIRLOCK + 'Animated.PT_Props_SM_AirLockDoor', slide: 154, w: 168, h: 258,
     leaf: [[AIRLOCK + 'Animated.PT_Props_SM_AirLockDoor', -86.5, -23.8, 0, 90, [.7, 1, 1]], [AIRLOCK + 'Mesh.PT_Props_SM_AirLockHandle', -20.3, -5.6, 92.8, 90, [-.7, 1, 1]], [AIRLOCK + 'Mesh.PT_Props_SM_AirLockHandle', -20.3, 5.6, 92.8, 90, [.7, 1, 1]]],
     frame: [[AIRLOCK + 'Mesh.PT_Props_SM_AirLockDoorFrame', -86.5, -23.8, 0, 90, [.7, 1, 1]]] },
-  SlideGlass: { name: 'HQ glass', model: 'TD-4_Arch_Glass.Mesh.TD04_Conference_Glass01_Door', slide: 145, w: 143, h: 243, sound: 'sliding',
+  SlideGlass: { name: 'HQ glass', model: 'TD-4_Arch_Glass.Mesh.TD04_Conference_Glass01_Door', slide: 145, w: 143, h: 243,
     leaf: [['TD-4_Arch_Glass.Mesh.TD04_Conference_Glass01_Door', 70.8, 1.2, -1, 0, [1, .5, 1.02]]], frame: [] },
-  SlideSteel: { name: 'Steel', model: 'TD-2_Doors.Mesh.TD02_MetalDoorRotate', slide: 143, w: 142, h: 244, sound: 'sliding',
+  SlideSteel: { name: 'Steel', model: 'TD-2_Doors.Mesh.TD02_MetalDoorRotate', slide: 143, w: 142, h: 244,
     leaf: [['TD-2_Doors.Mesh.TD02_MetalDoorRotate', -72, 1.8, 0, 0, [1, .45, 1]]], frame: [] },
 };
 // Doors with `slide` open by themselves for whoever comes within SENSOR, and move that far into the wall, to the left as seen from their front.
@@ -43,8 +43,27 @@ export function slideRoom(boxes, it) {
 // Everything the exporter needs to know about them, in the map's own coordinates.
 export const slideDoors = items => items.filter(slides).map(it => {
   const k = DOORS[it.kind], put = ([model, x, y, z, turn, s]) => { const [px, py] = rot(x, y, it.yaw || 0); return { model, x: it.x + px, y: it.y + py, z: it.z + z, yaw: (it.yaw || 0) + turn, s }; };
-  return { x: it.x, y: it.y, z: it.z, reach: SENSOR, sound: k.sound, leaf: k.leaf.map(put), frame: it.bare ? [] : k.frame.map(put), move: k.leaf.map(l => { const [x, y] = rot(-k.slide, 0, -l[4]); return [x, y, 0]; }) };       // move: as seen by each part
+  return { x: it.x, y: it.y, z: it.z, reach: SENSOR, leaf: k.leaf.map(put), frame: it.bare ? [] : k.frame.map(put), move: k.leaf.map(l => { const [x, y] = rot(-k.slide, 0, -l[4]); return [x, y, 0]; }) };       // move: as seen by each part
 });
+// Objects that break in the game's own maps, with what the game uses for it: a cracked surface after some damage, then a burst of pieces and what is
+// left of the model. `keep`: the thing stays and only its surface changes (screens). Every other object can break too: tools/breaks.py then picks an effect.
+const LOB = 'PT_Props_Lobby_P.', SHIP = 'TD-3_DoorsWindows_P.glass.', HQ = 'TD-4_Arch_Glass.', BIO = 'FX_BioLab.';
+export const BREAKS = Object.fromEntries([
+  ...['Entrance01Glass01', 'Entrance01Glass02', 'Entrance01Glass03', 'Entrance02Glass01', 'Entrance02Glass02', 'Entrance02Glass03', 'Entrance03Glass01', 'Entrance03Glass02', 'Frame01Glass01', 'Frame01Glass02', 'Frame01Glass03',
+    'Frame02Glass01', 'Frame04Glass01', 'Frame04Glass02', 'Frame05Glass01', 'Frame05Glass02', 'Frame06Glass01', 'Frame06Glass02', 'Frame07Glass01', 'Frame07Glass02'].map(n => ['Atrium', n]),
+  ...['Glass01', 'Glass02', 'Glass03', 'Glass01_Door'].map(n => ['Conference', n]), ...['Glass01', 'Glass02', 'Glass03', 'Glass04'].map(n => ['Walkway', n]),
+].map(([a, n]) => { const fx = `FX_04${a}${n.replace('_', '')}`; return [`${HQ}${/Frame0[56]/.test(n) ? '' : 'Mesh.'}TD04_${a}_${n}`, { crack: 'FX_Glass.Materials.FX_M_Glass_Cracks_Mesh_Mat', effect: `FX_Glass.Particles.${fx}_Par`, rest: n.endsWith('Door') ? null : `FX_Glass.Meshes.${fx}` }]; }).concat([
+  ...[['LobRailing1Glass', 'LobbyHandrailGlass1'], ['LobStairGlass', 'LobbyStairGlass']].map(([m, e]) => [`${LOB}glass.PT_SM_${m}`, { crack: `${LOB}glass.TD00_M_GlassCracksRailing_INST`, effect: `${LOB}glass.PT_PAR_${e}`, rest: `${LOB}glass.PT_SM_${m}Broken` }]),
+  ...[['SSWindowGlass', 'WindowGlassSmall'], ['BridgeWinGlass', 'BridgeGlassMain'], ['BridgeWinGlassEnd', 'BridgeGlassMain'], ['BridgeGlassSide1', 'WindowGlassSmall'], ['BridgeGlassSide2', 'BridgeGlassMain']]
+    .map(([m, e]) => [`${SHIP}TD_3_SM_${m}`, { crack: `${SHIP}TD-3_M_GlassCracksWindow_INST`, effect: `${SHIP}TD-3_PAR_${e}`, rest: `${SHIP}TD_3_SM_${m}Broken` }]),
+  ['TD-1_Glass_P.Mesh.TD_1_WindowFrameGlass', { crack: `${LOB}glass.TD00_M_GlassCracksRailing_INST`, effect: 'TD-1_Glass_P.FX.TD-1_PAR_ControlRmGlass', rest: 'TD-1_Glass_P.Mesh.TD_1_WindowFrameGlassBroken' }],
+  ...['PT_Props_Arch_SM_VidMonSingle', 'PT_SM_VidMonitorLob1', 'PT_Props_Arch_SM_VidMonitorSingle'].map(m => [`${LOB}Mesh.${m}`, { crack: `${BIO}Materials.FX_Props_M_VirusMonitors_Broken`, effect: `${BIO}Particles.FX_MonitorBreak_Y7_Par`, keep: true }]),
+  ['TD_Common_Props_P.Mesh.TD_SM_Laptop', { effect: `${BIO}Particles.FX_MonitorBreak_Y7_Par`, rest: 'TD_Common_Props_P.Mesh.TD_SM_LaptopBroken' }],
+]));
+// How much an object takes, compared with the game's glass: that cracks at 100 damage and breaks at 200. A rifle bullet does 40 to 100, one of a pistol less.
+export const TOUGH = { weak: ['Weak: one or two shots', .3], normal: ['Normal: like the game\u2019s glass', 1], strong: ['Strong: about a magazine', 6], hard: ['Very strong', 20] };
+export const breakable = it => it.type === 'prop' && !!it.breaks && !it.thru;
+export const toughness = it => 200 * (TOUGH[it.tough] || TOUGH.normal)[1];
 // What an enemy can carry: name, group, game class, and what goes on it (sight, silencer). No `weapon` on an enemy means random: the game's own mix.
 export const WEAPONS = {
   AK47: ['AKM', 'Assault rifles'], AK74: ['AK-74', 'Assault rifles'], AKTactical: ['SA-47T (modern AK)', 'Assault rifles'], M4: ['M4 Carbine', 'Assault rifles'], M4PDW: ['M4 PDW (short)', 'Assault rifles'],
@@ -114,14 +133,28 @@ export function mission(map) {
   const l = map.items.filter(i => i.type === 'goal' && GOALS[i.kind]); if (!l.length) return null;
   const goals = l.map((it, n) => { const k = GOALS[it.kind]; return { n, kind: it.kind, id: it.id, use: k.use, msg: k.msg, time: goalTime(it), shoot: !!k.shoot, sound: k.sound, parts: goalParts(it), at: k.at && goalSpot(it), x: it.x, y: it.y, z: it.z, yaw: it.yaw || 0,
     who: it.kind === 'Hostage' ? it.who || 'Shipworker_1' : undefined, r: it.kind === 'Extract' ? it.r || 200 : undefined, arrow: it.arrow === false ? null : arrowAt(it, k) }; });
-  return { win: map.win === 'objectives' ? 'objectives' : 'all', goals: goals.filter(g => g.kind !== 'Extract'), extract: goals.find(g => g.kind === 'Extract') || null };
+  const picks = Object.keys(GOALS).map(k => ({ count: appear(map, k), zone: k === 'Extract', of: goals.filter(g => g.kind === k).map(g => g.n) })).filter(p => p.count < p.of.length);
+  return { win: map.win === 'objectives' ? 'objectives' : 'all', picks, goals: goals.filter(g => g.kind !== 'Extract'), zones: goals.filter(g => g.kind === 'Extract') };
+}
+// How many objectives of a kind take part: map.appear = {Bomb: 2} means 2 of all placed bombs, drawn anew for every match. Otherwise all of them.
+// Of several extraction zones it is always one.
+export const placed = (map, kind) => map.items.filter(i => i.type === 'goal' && i.kind === kind).length;
+export const appear = (map, kind) => { const n = placed(map, kind), k = map.appear?.[kind]; return kind === 'Extract' ? Math.min(1, n) : k > 0 ? Math.min(k, n) : n; };
+// One such draw: the objectives that are in the match.
+export function draw(map) {
+  return Object.keys(GOALS).flatMap(kind => { const l = map.items.filter(i => i.type === 'goal' && i.kind === kind); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l.slice(0, appear(map, kind)); });
 }
 // How the game is started: its class and options. Objectives need the bomb mode, where killing everybody is not the end by itself.
 export const gameUrl = map => (map.items.some(i => i.type === 'goal') ? 'TDBombDisarmGame?BombsDifficulty=99' : 'TDTangoHuntGame') + (map.time ? `?TimeLimit=${map.time}` : '');
 export const LIMITS = { doors: 75, named: 50, brushes: 3000 };      // named: beyond this many doors the map's name has to be short
 // Maps that began as one of the game's own (map.stock) consist of models, not of rooms. Their storeys are at any height: map.levels.
-export const levelBase = (map, n) => map.levels ? map.levels[Math.min(n, map.levels.length - 1)] : n * STOREY;
-export const levelOf = (map, z, near = .3) => map.levels ? Math.max(0, map.levels.findLastIndex(l => z >= l - 60)) : Math.max(0, Math.round(z / STOREY - near));
+// 0 is the ground floor, -1 the one below. There is no limit; beyond the game map's own floors it goes on in steps of one storey.
+export const levelBase = (map, n) => { const l = map.levels || [0], end = l.length - 1; return n < 0 ? l[0] + n * STOREY : n > end ? l[end] + (n - end) * STOREY : l[n]; };
+export const levelOf = (map, z, near = .3) => {
+  if (!map.levels) return Math.round(z / STOREY - near) || 0;
+  const l = map.levels, end = l.length - 1, over = Math.floor((z + 60 - l[end]) / STOREY); if (over > 0) return end + over;
+  return z < l[0] - 60 ? Math.floor((z + 60 - l[0]) / STOREY) : l.findLastIndex(v => z >= v - 60);
+};
 
 const rad = Math.PI / 180;
 export const rot = (x, y, yaw) => { const c = Math.cos(yaw * rad), s = Math.sin(yaw * rad); return [x * c - y * s, x * s + y * c]; };
@@ -132,6 +165,9 @@ const box = (it, role, mat, lx, ly, lz, w, d, h) => {   // centre and size in th
 };
 
 export function stairSteps(it) { return Math.max(2, Math.ceil(it.h / 16)); }
+// Steps are only for the eyes: people walk on an invisible ramp that touches the edge of every step. Without it each step lifts the view with a jerk.
+// The ramp's outline from the side, in the stairs' own frame: [along, height]. Null if it would be too steep to walk on (over 45 degrees).
+export function ramp(it) { const run = it.w / stairSteps(it), a = it.w / 2; return it.h / stairSteps(it) > run ? null : [[-a - run, 0], [a, 0], [a, it.h], [a - run, it.h]]; }
 
 function rawBoxes(it) {
   const { w, d, h } = it, out = [];
@@ -312,8 +348,7 @@ export function problems(map, sizeOf = () => null, ground = () => null) {
   doors.forEach((d, i) => { if (doors.slice(0, i).some(o => Math.abs(o.z - d.z) < 40 && Math.hypot(o.x - d.x, o.y - d.y) < 100)) say('Two doors are in the same place: delete one.', d.id); });
   const close = players.find(s => hinged.some(d => Math.abs(d.z - s.z) < 60 && Math.hypot(d.x - s.x, d.y - s.y) < 230));
   if (close) say('A player spawn is right next to a door. That player must step back once before the door reacts.', close.id, false);
-  const goals = items.filter(i => i.type === 'goal' && GOALS[i.kind]), zones = goals.filter(g => g.kind === 'Extract');
-  if (zones.length > 1) say('Only one extraction zone is possible: delete the others.', zones[1].id);
+  const goals = items.filter(i => i.type === 'goal' && GOALS[i.kind]);
   for (const g of goals) {
     const k = GOALS[g.kind], what = k.name.toLowerCase(), front = [5, 25, 45].map(d => rot(k.size[0] / 2 + d, 0, g.yaw || 0));
     if (k.floor && !onFloor(g)) say(`An objective is not standing on a floor (${what}).`, g.id);
@@ -322,6 +357,7 @@ export function problems(map, sizeOf = () => null, ground = () => null) {
   }
   const xs = boxes.flatMap(b => [Math.abs(b.c[0]), Math.abs(b.c[1])]);
   if (Math.max(0, ...xs) > 8000) say('The map reaches too far from the centre (limit: 8000 units).');
+  if (Math.max(0, ...boxes.map(b => Math.abs(b.c[2]))) > 8000) say('The map is too high or too deep (limit: 22 storeys up and 22 down).');
   if (boxes.length && !lights(items).length) say('There are no lights: the map will be black.', null, false);
   return out;
 }
@@ -329,5 +365,5 @@ export function problems(map, sizeOf = () => null, ground = () => null) {
 // Everything the exporter needs, already worked out.
 export function compile(map) {
   const k = SKIES[map.sky];
-  return { ...map, mission: mission(map), game: gameUrl(map), sky: k ? { key: map.sky, dome: k.dome, material: k.material, light: k.sun.slice(0, 2), sun: map.sun === false ? null : k.sun } : null, doorTypes: Object.fromEntries(Object.entries(DOORS).filter(([, d]) => !d.slide)), slideDoors: slideDoors(map.items), routes: routes(map.items), weapons: map.items.filter(i => i.type === 'enemy').map((e, n) => ({ n, loadout: WEAPONS[e.weapon] && loadout(e.weapon) })).filter(w => w.loadout), solids: solids(map.items), lights: lights(map.items) };
+  return { ...map, mission: mission(map), game: gameUrl(map), sky: k ? { key: map.sky, dome: k.dome, material: k.material, light: k.sun.slice(0, 2), sun: map.sun === false ? null : k.sun } : null, doorTypes: Object.fromEntries(Object.entries(DOORS).filter(([, d]) => !d.slide)), slideDoors: slideDoors(map.items), routes: routes(map.items), ramps: map.items.filter(i => i.type === 'stairs').map(i => !!ramp(i)), breaks: map.items.filter(i => i.type === 'prop').map((it, n) => breakable(it) ? { n, kit: BREAKS[it.model] || null, damage: toughness(it) } : null).filter(Boolean), breakKits: BREAKS, weapons: map.items.filter(i => i.type === 'enemy').map((e, n) => ({ n, loadout: WEAPONS[e.weapon] && loadout(e.weapon) })).filter(w => w.loadout), solids: solids(map.items), lights: lights(map.items) };
 }

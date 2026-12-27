@@ -1,0 +1,41 @@
+0 God | Invisible true | viewmode unlit
+0.2 BugItGo -1500 30 92 -3200 49152 0 | Walk
+0.8 StartFire
+0.05 StopFire
+0.12 shot
+0.5 shot
+0.2 BugItGo -1100 30 92 -3200 49152 0 | Walk
+0.8 StartFire
+0.05 StopFire
+0.12 shot
+0.5 shot
+0.2 BugItGo -700 30 92 -3200 49152 0 | Walk
+0.8 StartFire
+0.05 StopFire
+0.12 shot
+0.5 shot
+0.2 BugItGo -300 30 92 -3200 49152 0 | Walk
+0.8 StartFire
+0.05 StopFire
+0.12 shot
+0.5 shot
+0.2 BugItGo 100 30 92 -3200 49152 0 | Walk
+0.8 StartFire
+0.05 StopFire
+0.12 shot
+0.5 shot
+0.2 BugItGo 500 30 92 -3200 49152 0 | Walk
+0.8 StartFire
+0.05 StopFire
+0.12 shot
+0.5 shot
+0.2 BugItGo 900 30 92 -3200 49152 0 | Walk
+0.8 StartFire
+0.05 StopFire
+0.12 shot
+0.5 shot
+0.2 BugItGo 1300 30 92 -3200 49152 0 | Walk
+0.8 StartFire
+0.05 StopFire
+0.12 shot
+0.5 shot
