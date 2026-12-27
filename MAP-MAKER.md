@@ -12,7 +12,7 @@ New here? See `README.md` first. The very first start prepares everything and ta
 4. Click **Build for game**. This takes 2 to 3 minutes, longer with many objects. An Unreal Editor window opens and closes by itself: leave it alone. The game must be closed.
 5. Click **Play in the game**, or start `play.bat` later.
 
-The map `Demo` is a finished example, with a bomb, a server and a hard drive as objectives: **Open** > `Demo`. Two bigger ones have two floors and more spawns than enemies, so every round is different: `Office_AI` and `Depot_AI`.
+The map `Demo` is a finished example, with a bomb, a server and a hard drive as objectives: **Open** > `Demo`. Two bigger ones have two floors and more spawns than enemies, so every round is different: `Office_AI` (31 rooms round a courtyard) and `Depot_AI` (24 rooms, a container yard and a workshop). Their objectives are drawn anew for every match.
 
 ## Changing one of the game's own maps
 
@@ -156,7 +156,9 @@ At the bottom of the tab:
 - **The mission is won when** all objectives are done and all enemies are dead, or as soon as all objectives are done. With an extraction zone, going there is the last step.
 - **Time limit**: when the time is up, the mission fails. Empty means 60 minutes.
 
-The game's own end screen always says "Disarm all bombs", whatever the objectives were.
+In the game, `Esc` shows what there is to do in this match and what is already done, for example "Hack 2 servers (1 of 2)". The report after the round shows the same. Maps you built before 27 December 2026 still say "Disarm all bombs" there: build them again.
+
+**Within reach:** the game only offers an objective to a player who stands close, about 85 units from a folder or briefcase. In the middle of a big table nobody gets that near. The check list warns you, so put such things near the edge and keep chairs away from there.
 
 **Test map** plays the objectives too: hold `Space`, shoot hard drives with the left mouse button. The top left corner shows what is left. Hostages can't die there, and there is no time limit.
 

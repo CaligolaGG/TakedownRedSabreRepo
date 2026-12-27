@@ -1,0 +1,35 @@
+1 God | Invisible true
+0.5 key Escape
+1.5 shot
+0.4 key Escape
+0.3 BugItGo 1358 260 95 -2759 38229 0 | Walk
+0.8 StartFire
+0.4 StopFire
+0.3 BugItGo 2264 60 95 -6951 0 0 | Walk
+0.7 StartUse
+6.8 EndUse
+0.1 shot
+0.3 BugItGo 1654 1060 95 -9031 32768 0 | Walk
+0.7 StartUse
+5.8 EndUse
+0.3 BugItGo 474 -180 95 -9031 49152 0 | Walk
+0.7 StartUse
+5.8 EndUse
+0.3 BugItGo 1498 -180 95 -9031 49152 0 | Walk
+0.7 StartUse
+5.8 EndUse
+0.3 BugItGo 960 -226 95 -6951 49152 0 | Walk
+0.7 StartUse
+6.8 EndUse
+0.1 shot
+0.3 BugItGo 2176 104 95 -5669 16384 0 | Walk
+0.8 StartFire
+0.4 StopFire
+0.5 key Escape
+1.2 shot
+0.4 key Escape
+0.5 KillAll TDEnemyPawn_Light | KillAll TDEnemyPawn_Medium | KillAll TDEnemyPawn_Heavy
+4 key Escape
+1.2 shot
+0.4 key Escape
+4 shot

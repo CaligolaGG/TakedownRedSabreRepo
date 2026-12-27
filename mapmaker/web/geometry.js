@@ -300,6 +300,29 @@ export function route(items, enemy, boxes = solids(items)) {
 }
 export const routes = items => { const b = solids(items); return items.filter(i => i.type === 'enemy').map((e, n) => ({ n, ...route(items, e, b) })).filter(r => r.stops); };
 
+// Can a player stand close enough to use this objective? The game asks for a body that touches the area `at` (its radius plus 34 for the player),
+// so there has to be a free spot on a floor a little nearer than that, without a wall in between. Returns such a spot, or null.
+export const USE_REACH = 14;
+export function standing(items, g, sizeOf = () => null, boxes = solids(items), ground = () => null) {
+  const k = GOALS[g.kind]; if (!k.at && g.kind !== 'Extract') return g;
+  const at = k.at ? goalSpot(g) : { x: g.x, y: g.y, z: g.z + 60, r: g.r || 200 }, far = k.at ? at.r + USE_REACH : at.r * .6;
+  const near = boxes.filter(b => Math.hypot(b.c[0] - at.x, b.c[1] - at.y) < Math.hypot(b.h[0], b.h[1]) + far + 60), walls = near.filter(b => b.role === 'wall');
+  const solid = o => o.type === 'goal' ? GOALS[o.kind]?.solid ? GOALS[o.kind].size : null : o.type === 'prop' && !o.pitch && !o.roll ? sizeOf(o) : null;
+  const things = items.filter(o => o.z < at.z + 150 && Math.abs(o.x - at.x) < 1500 && Math.abs(o.y - at.y) < 1500).map(o => ({ o, size: solid(o) })).filter(t => t.size);
+  for (let d = far; d > 0; d -= 12) for (let a = 0; a < 360; a += 10) {
+    const [dx, dy] = rot(d, 0, (g.yaw || 0) + a), x = at.x + dx, y = at.y + dy;
+    const floors = near.filter(b => b.role !== 'wall' && b.role !== 'ceil' && inside(b, x, y)).map(b => b.c[2] + b.h[2]), under = ground({ x, y, z: g.z }); if (typeof under === 'number') floors.push(under);
+    for (const z of floors) {
+      if (z > at.z + 45 || z + 165 < at.z) continue;
+      if (near.some(b => inside(b, x, y, 34) && b.c[2] + b.h[2] > z + 32 && b.c[2] - b.h[2] < z + 175)) continue;
+      if (things.some(({ o, size }) => { if (o.z > z + 170 || o.z + size[2] < z + 32) return false; const [lx, ly] = rot(x - o.x, y - o.y, -(o.yaw || 0)); return Math.abs(lx) < size[0] / 2 + 34 && Math.abs(ly) < size[1] / 2 + 34; })) continue;
+      if ([.2, .4, .6, .8].some(t => walls.some(b => inside(b, x + (at.x - x) * t, y + (at.y - y) * t) && Math.abs(b.c[2] - at.z) < b.h[2]))) continue;
+      return { x, y, z };
+    }
+  }
+  return null;
+}
+
 // Things that would make the game version fail or play badly. `stop` ones block the build.
 // `sizeOf` tells the size of a solid object (or nothing for one you can walk through).
 // `ground` finds the floor of a model under a spot (undefined: not known yet), for places where there is no drawn floor.
@@ -354,6 +377,7 @@ export function problems(map, sizeOf = () => null, ground = () => null) {
     if (k.floor && !onFloor(g)) say(`An objective is not standing on a floor (${what}).`, g.id);
     else if (g.kind === 'Hostage' && boxes.some(b => inside(b, g.x, g.y, 30) && b.c[2] + b.h[2] > g.z + 30 && b.c[2] - b.h[2] < g.z + 175)) say('A hostage is stuck in a wall or block.', g.id);
     else if (k.solid && boxes.some(b => b.role === 'wall' && front.some(([x, y]) => inside(b, g.x + x, g.y + y, 5)) && b.c[2] + b.h[2] > g.z + 30 && b.c[2] - b.h[2] < g.z + 175)) say(`An objective has its front against a wall (${what}). Turn it with R.`, g.id);
+    else if (!map.stock && !standing(items, g, sizeOf, boxes, ground)) say(`Players cannot get close enough to an objective (${what}). Put it nearer to the edge of the table, or make room around it.`, g.id, false);
   }
   const xs = boxes.flatMap(b => [Math.abs(b.c[0]), Math.abs(b.c[1])]);
   if (Math.max(0, ...xs) > 8000) say('The map reaches too far from the centre (limit: 8000 units).');

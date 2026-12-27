@@ -18,6 +18,9 @@ var array<string> Stock;
 var() int Light, Medium, Heavy, Spots, Minutes;
 var() string Modes;
 var() string Picks;                     // objectives of which only some take part: how many:which ones;...   for example 2:0,3,5   z after the number: extraction zones
+var() string Goals;                     // what there is to do:  kind:which ones;...   for example Bomb:0,3;Papers:5;Kill:;Extract:7
+var string Todo;                        // what there is to do in this match:  kind,done,all/...
+var bool bFoes;                         // there were enemies
 var array<int> Out;                     // the ones that are not in this match
 
 const SLOTS = 64;
@@ -114,6 +117,7 @@ simulated event PostBeginPlay()
 
 
 	Rules();
+	CountTodo();
 	Publish();
 	SetTimer(1.0, true, nameof(Watch));
 }
@@ -324,6 +328,90 @@ simulated function string Describe(string Pick)
 	return S;
 }
 
+/** Works out what there is to do in this match, and how much of it is done. Only on the host. */
+function CountTodo()
+{
+	local array<string> Kinds, Two, Which;
+	local int i, k, All, Done;
+	local string S;
+	local bool bWon;
+
+	if (Goals == "" || TDBombDisarmGame(WorldInfo.Game) == none) return;
+	bWon = TDGameReplicationInfo(WorldInfo.GRI) != none && TDGameReplicationInfo(WorldInfo.GRI).bMissionSuccess;
+	ParseStringIntoArray(Goals, Kinds, ";", true);
+	for (i = 0; i < Kinds.Length; i++)
+	{
+		ParseStringIntoArray(Kinds[i], Two, ":", true); Which.Length = 0; All = 0; Done = 0;
+		if (Two.Length > 1) ParseStringIntoArray(Two[1], Which, ",", true);
+		for (k = 0; k < Which.Length; k++) if (Out.Find(int(Which[k])) < 0) { All++; if (IsDone(int(Which[k]))) Done++; }
+		if (Two[0] == "Kill") { All = 1; if (NoFoes()) Done = 1; }
+		if (bWon) Done = All;
+		if (All > 0) S = S $ (S == "" ? "" : "/") $ Two[0] $ "," $ Done $ "," $ All;
+	}
+	if (S != Todo) LogInternal("TDXMenu: to do" @ S);
+	Todo = S;
+}
+
+function bool IsDone(int N)
+{
+	local TDObj_Bomb B;
+	local InterpActor I;
+
+	foreach AllActors(class'TDObj_Bomb', B) if (string(B.Name) == ("Goal_" $ N)) return B.bCaptured;
+	foreach AllActors(class'InterpActor', I) if (string(I.Name) == ("GoalOn_" $ N $ "_0")) return I.bHidden;      // a hard drive: shot to pieces
+	return false;
+}
+
+/** Counts like the game's own logic (TDSeqAct_EnemiesAllDisabled). */
+function bool NoFoes()
+{
+	local Controller C;
+
+	foreach WorldInfo.AllControllers(class'Controller', C)
+		if (C.GetTeamNum() != 0 && C.Pawn != none && C.Pawn.IsAliveAndWell() && !C.IsIncapacitated()) { bFoes = true; return false; }
+	return bFoes;
+}
+
+/** The same as sentences for the screen. False: nothing special to do here, the game's own text is right. */
+simulated function bool Tasks(out array<string> Texts, out array<int> Done)
+{
+	local array<string> L;
+	local string S;
+	local int i, Did, All;
+
+	if (WorldInfo.NetMode != NM_Client) CountTodo();
+	if (Todo == "") return false;
+	ParseStringIntoArray(Todo, L, "/", true);
+	for (i = 0; i < L.Length; i++)
+	{
+		Did = int(Bit(L[i], 1)); All = int(Bit(L[i], 2)); S = Task(Bit(L[i], 0), All);
+		if (All > 1) S = S $ " (" $ Did $ " of " $ All $ ")";
+		Texts.AddItem(S); Done.AddItem(Did >= All ? 1 : 0);
+	}
+	return true;
+}
+
+simulated static function string Task(string Kind, int N)
+{
+	local bool b;
+
+	b = N > 1;
+	switch (Kind)
+	{
+		case "Bomb": return b ? "Disarm" @ N @ "bombs" : "Disarm the bomb";
+		case "Server": return b ? "Hack" @ N @ "servers" : "Hack the server";
+		case "Disk": return b ? "Shoot" @ N @ "hard drives" : "Shoot the hard drive";
+		case "Panel": return b ? "Disable" @ N @ "control panels" : "Disable the control panel";
+		case "Satellite": return b ? "Take" @ N @ "satellites offline" : "Take the satellite offline";
+		case "Case": return b ? "Take" @ N @ "briefcases" : "Take the briefcase";
+		case "Papers": return b ? "Take" @ N @ "folders of documents" : "Take the documents";
+		case "Hostage": return b ? "Free" @ N @ "hostages" : "Free the hostage";
+		case "Kill": return "Eliminate all enemies";
+		case "Extract": return "Then go to the extraction zone";
+	}
+	return Kind;
+}
+
 /** "tdx now|next <choice>" or "tdx stop" from a player */
 function Choose(string S, PlayerController From)
 {
@@ -370,7 +458,7 @@ function Publish()
 
 	G = TDGameReplicationInfo(WorldInfo.GRI);
 	if (G == none || WorldInfo.NetMode == NM_Standalone) return;
-	S = Current $ "|" $ Next $ "|" $ Repl(Notice, "|", "/") $ "|" $ Count $ "|" $ First;
+	S = Current $ (Todo == "" ? "" : ";" $ Todo) $ "|" $ Next $ "|" $ Repl(Notice, "|", "/") $ "|" $ Count $ "|" $ First;
 	for (i = First; i < Min(Count, First + PAGE); i++) S = S $ "|" $ Part(List[i], 0) $ ";" $ Part(List[i], 1) $ ";" $ Part(List[i], 2);
 	if (G.sMapVariant != S) { G.sMapVariant = S; G.bForceNetUpdate = true; }
 }
@@ -388,7 +476,7 @@ simulated function Listen()
 	ParseStringIntoArray(Heard, P, "|", false);
 	if (P.Length < 5) return;
 	if (!bGuest) { bGuest = true; for (i = 0; i < SLOTS; i++) List[i] = ""; }      // from now on the host's list
-	Current = P[0]; Next = P[1]; Count = Min(int(P[3]), SLOTS);
+	Current = P[0]; Todo = Part(P[0], 5); Next = P[1]; Count = Min(int(P[3]), SLOTS);
 	for (i = 5; i < P.Length; i++) if (int(P[4]) + i - 5 < SLOTS) List[int(P[4]) + i - 5] = P[i];
 	if (P[2] != Notice) { Notice = P[2]; if (UI != none) UI.Tell(Notice); }
 }
@@ -397,6 +485,7 @@ simulated function Listen()
 function Watch()
 {
 	if (Count > PAGE) { First += PAGE; if (First >= Count) First = 0; }
+	CountTodo();
 	Publish();                                                  // also for the first time, if the game wasn't ready before
 	if (WorldInfo.Game.bGameEnded && !bEnded)
 	{
@@ -444,6 +533,7 @@ simulated function FindPlayer()
 	if (PC == none) return;
 	LP = LocalPlayer(PC.Player);
 	if (LP == none || LP.ViewportClient == none) return;
+	if (TDHUD(PC.myHUD) != none) TDHUD(PC.myHUD).TDPauseClass = class'TDXPause';
 	if (PC.myHUD != none)                                       // the game only draws for things on this list
 	{
 		PC.myHUD.bShowOverlays = true;

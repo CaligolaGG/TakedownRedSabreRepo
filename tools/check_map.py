@@ -3,6 +3,7 @@
 usage: python check_map.py <MapName>
 """
 import collections
+import math
 import os
 import re
 import sys
@@ -41,6 +42,14 @@ if mesh and want['TDTeamPlayerStart']:
         q = [float(x), float(y), float(z) - 92]; k = next((k for k in (mesh.at(*q, margin=g) for g in (1.5, 20, 45)) if k is not None), None)
         if k is None or mesh.group[k] != part['Enemy_' + n]:
             print('NOTE: an enemy cannot walk to its route point at X %d, Y %d, Z %d.' % tuple(q))
+    # Objectives: somewhere within reach a player must be able to stand, on the walkways that start at the players.
+    goals = re.findall(r"Begin Actor Class=(TDObj_Bomb|Trigger) Name=(Goal(?:Zone)?_\d+) .*?CollisionRadius=([\d.]+).*?\n         Location=\(X=([-\d.]+),Y=([-\d.]+),Z=([-\d.]+)\)", text, re.S); far = 0
+    for cls, who, r, x, y, z in goals:
+        x, y, z, r = float(x), float(y), float(z), float(r); r, z = (r + 14, z - 60) if cls == 'TDObj_Bomb' else (r * .6, z - 128)
+        near = (mesh.at(x + d * math.cos(a * math.pi / 12), y + d * math.sin(a * math.pi / 12), z) for d in (r, r * .8, r * .6, r * .3) for a in range(24))
+        if not any(k is not None and mesh.group[k] in home for k in near):
+            far += 1; print('NOTE: players cannot walk to the objective at X %d, Y %d, Z %d.' % (x, y, z))
+    if goals: print('objectives: players can walk to %d of %d' % (len(goals) - far, len(goals)))
     enemies = want['TDTeamPlayerStart']
     print('walkways: %d of %d enemies can reach the players' % (enemies - len(lost), enemies))
     if len(lost) > 12: print('NOTE: only the first 12 enemies without a way are listed.')

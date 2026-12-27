@@ -20,6 +20,15 @@ def zones_of(mission):
     return mission['zones'] if 'zones' in mission else [e for e in [mission.get('extract')] if e]
 
 
+def todo(mission):
+    """What there is to do, for the text in the pause menu (TDXMenu.Goals): kind:numbers;... The extraction comes last."""
+    if not mission: return ''
+    kinds = {}
+    for g in mission['goals'] + [dict(e, kind='Extract') for e in zones_of(mission)]: kinds.setdefault(g['kind'], []).append(str(g['n']))
+    last = [('Extract', kinds.pop('Extract'))] if 'Extract' in kinds else []
+    return ';'.join('%s:%s' % (k, ','.join(n)) for k, n in [*kinds.items(), *([('Kill', [])] if mission['win'] == 'all' else []), *last])
+
+
 # ---------- things in the map ----------
 def spot(name, x, y, z, yaw=0, radius=None, time=5, use='BombDisarm'):
     L = ["      Begin Actor Class=TDObj_Bomb Name=%s Archetype=TDObj_Bomb'TakedownGame.Default__TDObj_Bomb'" % name]

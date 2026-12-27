@@ -1,0 +1,11 @@
+1 God | Invisible true
+0.5 key Escape
+1.5 shot
+0.5 key Escape
+1 KillAll TDEnemyPawn_Light | KillAll TDEnemyPawn_Medium | KillAll TDEnemyPawn_Heavy
+2 key Escape
+1.5 shot
+0.5 key Escape
+0.5 God | Suicide
+6 shot
+3 shot

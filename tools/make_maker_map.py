@@ -368,23 +368,24 @@ def walk_areas(people, floors, size=4200):
     return out
 
 
-def portions(L, most=250000, many=450):
+def portions(L, most=250000, many=450, long=1000000):
     """Big maps are imported bit by bit: for every single object the editor copies all the text that is still to come, which would take
-    many gigabytes. Objects and lamps, which nothing refers to, go into files of their own. The rest comes first, in one piece, with
+    many gigabytes. Objects, lamps, walls and floors, which nothing refers to, go into files of their own. The rest comes first, in one piece, with
     the first object for each material of our own: a material that nothing uses is thrown away before the next portion. What was imported stays selected, and with more than about 500 selected objects the
-    editor asks a question before the next import, which then never happens."""
+    editor asks a question before the next import, which then never happens. So no portion may come near 500 objects, the first one included."""
     for f in glob.glob(os.path.join(WORK, MAP + '-part*.t3d')): os.remove(f)
     if sum(map(len, L)) < 2 * most: return
     a = next(i for i, x in enumerate(L) if x.startswith('      Begin Actor')); b = L.index('   End Level'); one, main, free, kept = [], [], [], set()
     for x in L[a:b]:
         one.append(x)
         if x == '      End Actor':
-            ours = set(re.findall(r"'(TDXS_\w+)'", ''.join(one))) - kept if re.search(r'Name=(Thing|Lamp|Cover_|Enemy_|Start[AB]_|EnemyStart_|Route_)\d', one[0]) else {''}
+            ours = set(re.findall(r"\b(TDX[SM]_\w+)", ''.join(one))) - kept if re.search(r'Name=(Thing|Lamp|Cover_|Enemy_|Start[AB]_|EnemyStart_|Route_|Piece)\d', one[0]) else {''}
             (main if ours else free).append(one); kept |= ours; one = []
     parts, size = [main, []], 0
     for x in free:
-        if size > most or len(parts[-1]) >= many: parts.append([]); size = 0
+        if size > long or len(parts[-1]) >= many: parts.append([]); size = 0
         parts[-1].append(x); size += sum(map(len, x))
+    if len(parts[0]) > 480: raise SystemExit('the first portion of the map has too many things for one import: %d' % len(parts[0]))
     for n, part in enumerate(parts):
         with open(os.path.join(WORK, '%s-part%d.t3d' % (MAP, n)), 'w', newline='\r\n') as f: f.write('\n'.join(L[:a] + [y for x in part for y in x] + L[b:]))
 
@@ -441,7 +442,8 @@ def make_t3d(data, lib, own={}):
     c = data.get('counts') or {}                              # the in-game map menu (tools/menu/TDXMenu.uc), which also sets the rules of the match
     menu = simple_actor('TDXMenu', 'MapMenu', players[0]['x'], players[0]['y'], players[0]['z'] + 200, 0, ['Light=%d' % c.get('light', 5), 'Medium=%d' % c.get('medium', 0), 'Heavy=%d' % c.get('heavy', 0),
         'Spots=%d' % len(enemies), 'Minutes=%d' % (data.get('time') or 0), 'Modes="%s"' % ('TO' if data.get('mission') else 'T'),
-        'Picks="%s"' % ';'.join('%d%s:%s' % (p['count'], 'z' * p.get('zone', False), ','.join(map(str, p['of']))) for p in (data.get('mission') or {}).get('picks', []))])
+        'Picks="%s"' % ';'.join('%d%s:%s' % (p['count'], 'z' * p.get('zone', False), ','.join(map(str, p['of']))) for p in (data.get('mission') or {}).get('picks', [])),
+        'Goals="%s"' % goals.todo(data.get('mission'))])
     L += [s.replace("TakedownGame.Default__TDXMenu", 'TDXMenu.Default__TDXMenu') for s in menu]
     leaves = ['SlideLeaf_%d_%d' % (n, k) for n, d in enumerate(data.get('slideDoors', [])) for k in range(len(d['leaf']))]
     for n, points, *_ in patrols.routes(data):

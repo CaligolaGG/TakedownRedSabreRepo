@@ -410,6 +410,24 @@ function int Fit(GFxMoviePlayer M, bool bShown, int Was, bool bStrip, Canvas C)
 	return Want;
 }
 
+/** The game makes the report after the round itself. Ours takes its place, or it would say "Disarm all bombs" on every map. */
+function OwnReport(TDPlayerController D)
+{
+	local array<string> Texts;
+	local array<int> Done;
+	local TDUI_AfterActionReport Old;
+
+	Old = D.AAR_Movie;
+	if (Old == none || !Old.bMovieIsOpen || TDXPause(Old) != none || !Menu.Tasks(Texts, Done)) return;
+	D.AAR_Movie = new class'TDXPause';
+	D.AAR_Movie.SetTimingMode(TM_Real);
+	D.AAR_Movie.Init(LocalPlayer(D.Player));
+	D.AAR_Movie.Start(false);
+	Old.Close(true);
+	D.ClientShowAfterActionReport();                              // fills it in
+	FitReport = 0;
+}
+
 function Draw(Canvas C)
 {
 	local float S, X, Y, Now;
@@ -424,6 +442,7 @@ function Draw(Canvas C)
 	S = FMax(C.ClipY / 1080.0, 0.6); LH = 42 * S; Now = Menu.WorldInfo.RealTimeSeconds;
 	if (D != none)
 	{
+		OwnReport(D);
 		FitReport = Fit(D.AAR_Movie, D.AAR_Movie != none && D.AAR_Movie.bMovieIsOpen, FitReport, true, C);
 		if (D.MyMainMenu != MainSeen)
 		{
