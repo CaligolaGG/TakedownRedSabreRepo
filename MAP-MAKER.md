@@ -193,7 +193,8 @@ Choose it at the bottom of the **Map** tab. You see it through windows and openi
 | `R`, `Shift`+`R` | Turn by 90 degrees; by 15 degrees |
 | `W` `A` `S` `D` | Move the camera; with `Shift` faster |
 | `Q`, `E` | In 3D: turn the camera left, right on the spot; with `Shift` faster |
-| `Page Up`, `Page Down` | In 3D: camera up, down |
+| `Space`+`W` | In 3D: camera up; with `Shift` faster |
+| `Space`+`S` | In 3D: camera down; with `Shift` faster |
 | Arrow keys | Move the selected thing a little; with `Shift` very little |
 | `G`, `T`, `B` | Move, rotate, resize |
 | `F` | Zoom to the selection |

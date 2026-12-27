@@ -487,22 +487,24 @@ addEventListener('keydown', e => {
   else if (k === 'p' && ui.view === '3d') setAround(ui.around === 'view' ? 'selection' : 'view');
   else if (k.startsWith('arrow') && it && (it.type !== 'door' || together().length > 1)) { e.preventDefault(); const d = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k], s = e.shiftKey ? 1 : Math.min(ui.snap, 16); edit(() => { for (const i of together()) { i.x += d[0] * s; i.y += d[1] * s; } }); }
 });
-// W A S D move the camera over the map, at its own height. In 3D, Q and E turn it on the spot, Page Up and Page Down raise and lower it. Keys go by their place on the keyboard.
+// W A S D move the camera over the map, at its own height. In 3D, Q and E turn it on the spot, Space with W raises it, Space with S lowers it. Keys go by their place on the keyboard.
 const fly = { keys: new Set(), last: 0, on: false };
-const FLY = { KeyW: [0, 1, 0], KeyS: [0, -1, 0], KeyD: [1, 0, 0], KeyA: [-1, 0, 0], PageUp: [0, 0, 1], PageDown: [0, 0, -1], KeyQ: [0, 0, 0, 1], KeyE: [0, 0, 0, -1] };
+const FLY = { KeyW: [0, 1, 0], KeyS: [0, -1, 0], KeyD: [1, 0, 0], KeyA: [-1, 0, 0], KeyQ: [0, 0, 1], KeyE: [0, 0, -1] };
 addEventListener('keydown', e => {
-  if (!FLY[e.code] || playing || $('dlg').open || e.ctrlKey || e.altKey || e.metaKey || e.target.matches?.('input:not([type=checkbox]),select,textarea')) return;
-  if (e.code.startsWith('Page')) e.preventDefault();
-  fly.fast = e.shiftKey; fly.keys.add(e.code); if (!fly.on) { fly.on = true; fly.last = performance.now(); requestAnimationFrame(flying); }
+  fly.fast = e.shiftKey;                      // also when Shift comes after the letter
+  if (!FLY[e.code] && e.code !== 'Space' || playing || $('dlg').open || e.ctrlKey || e.altKey || e.metaKey || e.target.matches?.('input:not([type=checkbox]),select,textarea')) return;
+  if (e.code === 'Space') { fly.lift = true; return e.preventDefault(); }      // or it would press the button that was clicked last
+  fly.keys.add(e.code); if (!fly.on) { fly.on = true; fly.last = performance.now(); requestAnimationFrame(flying); }
 });
-addEventListener('keyup', e => { fly.fast = e.shiftKey; fly.keys.delete(e.code); }); addEventListener('blur', () => fly.keys.clear());
+addEventListener('keyup', e => { fly.fast = e.shiftKey; fly.keys.delete(e.code); if (e.code === 'Space') { if (fly.lift) e.preventDefault(); fly.lift = false; } }); addEventListener('blur', () => { fly.keys.clear(); fly.lift = false; });
 function flying(now) {
   if (playing || $('dlg').open) fly.keys.clear();
   if (!fly.keys.size) { fly.on = false; return; }
   const dt = clamp((now - fly.last) / 1000, 0, .1); fly.last = now; flyBy(dt); requestAnimationFrame(flying);
 }
 function flyBy(dt) {
-  const [x, y, up, turn] = [...fly.keys].reduce((a, k) => a.map((v, i) => v + (FLY[k][i] || 0)), [0, 0, 0, 0]), o = ui.view === '2d' ? oTop : oPersp; if (dragging) return;
+  let [x, y, turn] = [...fly.keys].reduce((a, k) => a.map((v, i) => v + (FLY[k][i] || 0)), [0, 0, 0]), up = 0; const o = ui.view === '2d' ? oTop : oPersp; if (dragging) return;
+  if (fly.lift && ui.view === '3d') [up, y] = [y, 0];
   if (turn && ui.view === '3d') { oPersp.target.sub(persp.position).applyAxisAngle(persp.up, turn * dt * (fly.fast ? 2.8 : 1.4)).add(persp.position); aimed(); }      // 80 degrees a second
   const ahead = ui.view === '2d' ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 0, -1).applyQuaternion(persp.quaternion).setY(0).normalize(), side = new THREE.Vector3(-ahead.z, 0, ahead.x);
   const d = ahead.multiplyScalar(y).add(side.multiplyScalar(x)); if (d.lengthSq() > 1) d.normalize(); if (ui.view === '3d') d.y = up;
@@ -688,7 +690,7 @@ function renderPanel() {
   if (!it) {
     const n = t => map.items.filter(i => i.type === t).length;
     p.append(h('h3', { textContent: 'Nothing selected' }), h('p', { className: 'dim', textContent: 'Click something in the map to change its position, rotation and size.' }), h('p', { className: 'dim', textContent: `${n('room')} rooms, ${n('door')} doors, ${n('prop')} objects, ${n('player')} player and ${n('enemy')} enemy spawns${n('goal') ? `, ${n('goal')} objectives` : ''}.` }),
-      h('h4', { textContent: 'Keys' }), h('p', { className: 'dim' }, 'Shift+click select several', h('br'), 'Drag a rectangle to select', h('br'), 'Ctrl+A everything on this storey', h('br'), 'R turn', h('br'), 'Ctrl+D duplicate', h('br'), 'Ctrl+C, X, V copy, cut, paste', h('br'), 'Delete remove', h('br'), 'Arrows nudge', h('br'), 'W A S D move the camera, Shift faster', h('br'), 'Q, E turn the camera (3D)', h('br'), 'Page Up, Down raise, lower it (3D)', h('br'), 'F zoom to selection', h('br'), 'H go to player spawn', h('br'), 'P turn camera around selection', h('br'), 'G, T, B move, rotate, resize')); return;
+      h('h4', { textContent: 'Keys' }), h('p', { className: 'dim' }, 'Shift+click select several', h('br'), 'Drag a rectangle to select', h('br'), 'Ctrl+A everything on this storey', h('br'), 'R turn', h('br'), 'Ctrl+D duplicate', h('br'), 'Ctrl+C, X, V copy, cut, paste', h('br'), 'Delete remove', h('br'), 'Arrows nudge', h('br'), 'W A S D move the camera, Shift faster', h('br'), 'Q, E turn the camera (3D)', h('br'), 'Space+W, Space+S raise, lower it (3D)', h('br'), 'F zoom to selection', h('br'), 'H go to player spawn', h('br'), 'P turn camera around selection', h('br'), 'G, T, B move, rotate, resize')); return;
   }
   const acts = () => h('div', { className: 'row' }, h('button', { textContent: 'Duplicate', title: 'Ctrl+D', onclick: duplicate }), h('button', { textContent: 'Copy', title: 'Ctrl+C, then Ctrl+V to place it', onclick: () => { copy(); paste(); } }), h('button', { textContent: 'Delete', title: 'Delete', onclick: remove }));
   if (extra.size) {
