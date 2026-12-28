@@ -22,6 +22,7 @@
 !/work/ai/*.sh
 !/work/ai/steps-*.txt
 !/work/ai/coop-*.txt
+!/work/ai/hidden/
 *.log
 __pycache__/
 

@@ -39,6 +39,7 @@ const PAGE = 8;                         // maps sent at a time: one message must
 var int First;
 var string Heard;
 var bool bGuest;                        // the host has this menu too, and we follow it
+var int ShotReach, StepReach;           // how far enemies hear shots and steps, in units; 0: no limit, as in the game itself. Only the host's count
 
 simulated function string MapName()
 {
@@ -183,6 +184,58 @@ function Rules()
 	// Tango Hunt on a map with objectives: none of them is there.
 	Quiet(class'TDSeqEvent_ObjectiveCaptured'); Quiet(class'SeqEvent_TakeDamage'); Quiet(class'SeqEvent_LevelLoaded');
 	Clear(true);
+}
+
+/** The match begins: makes the enemies here, as TDTangoHuntGame.SpawnBots does, but with our hearing (TDXBrain). The game then has none left to make. */
+function MatchStarting()
+{
+	local TDTangoHuntGame G;
+	local int i, Freq;
+	local float F;
+
+	if (WorldInfo.NetMode == NM_Client) return;
+	Factories();
+	G = TDTangoHuntGame(WorldInfo.Game);
+	if (G == none || G.EnemyCounts.Length != 1 || G.MediumEnemyCounts.Length != 1 || G.HeavyEnemyCounts.Length != 1) return;      // see Rules
+	for (i = 0; i < G.TangoLoadouts.Length; i++) F += G.TangoLoadouts[i].Frequency;
+	Freq = F;
+	Foes(G, G.EnemyCounts[0], G.LightBotClass, Freq); Foes(G, G.MediumEnemyCounts[0], G.MediumBotClass, Freq); Foes(G, G.HeavyEnemyCounts[0], G.HeavyBotClass, Freq);
+	G.EnemyCounts[0] = 0; G.MediumEnemyCounts[0] = 0; G.HeavyEnemyCounts[0] = 0;
+}
+
+function Foes(TDTangoHuntGame G, int N, class<Pawn> Kind, int Freq)
+{
+	local TDXBrain B;
+	local int i;
+
+	G.DefaultBotClass = Kind; G.bRandomStarts = true;
+	for (i = 0; i < N; i++)
+	{
+		B = Spawn(class'TDXBrain'); B.Menu = self;
+		G.SetTeam(B, G.Teams[1], false);
+		G.RestartPlayer(B);
+		if (TDPawn(B.Pawn) != none) TDPawn(B.Pawn).ApplyLoadout(G.GetLoadout(Freq * FRand()));
+	}
+	G.bRandomStarts = false;
+}
+
+/** Missions make their enemies through the map's logic, parts of which may be loaded later. */
+function Factories()
+{
+	local array<SequenceObject> Found;
+	local ActorFactoryAI F;
+	local int i;
+
+	if (WorldInfo.GetGameSequence() == none) return;
+	WorldInfo.GetGameSequence().FindSeqObjectsByClass(class'SeqAct_ActorFactory', true, Found);
+	for (i = 0; i < Found.Length; i++)
+	{
+		F = ActorFactoryAI(SeqAct_ActorFactory(Found[i]).Factory);
+		if (F == none) continue;
+		if (F.ControllerClass == class'TakedownAI_Cover') F.ControllerClass = class'TDXBrain';
+		else if (F.ControllerClass == class'TakedownAI_Cover_Sniper') F.ControllerClass = class'TDXSniper';
+		else if (F.ControllerClass == class'TakedownAI_Cover_Pirate') F.ControllerClass = class'TDXPirate';
+	}
 }
 
 /** Draws the objectives that take part in this match, and removes the others. */
@@ -486,6 +539,7 @@ function Watch()
 {
 	if (Count > PAGE) { First += PAGE; if (First >= Count) First = 0; }
 	CountTodo();
+	if (TDMissionGame(WorldInfo.Game) != none) Factories();
 	Publish();                                                  // also for the first time, if the game wasn't ready before
 	if (WorldInfo.Game.bGameEnded && !bEnded)
 	{

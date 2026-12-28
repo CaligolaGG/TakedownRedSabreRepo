@@ -1,0 +1,11 @@
+0 God | Invisible true
+0.5 getall TDEnemyPawn Location
+0.5 getall TDEnemyPawn Location | getall TDEnemyPawn_Light Location
+0.4 getall TakedownAI_Cover Pawn
+0.3 BugItGo 0 300 92 0 16384 0 | Walk
+1.5 Invisible false
+0.1 getall TakedownAI_Cover Enemy | getall TakedownAI_Cover fLastHeardTime
+0.1 getall TakedownAI_Cover Enemy | getall TakedownAI_Cover fLastHeardTime
+0.1 getall TakedownAI_Cover Enemy | getall TakedownAI_Cover fLastHeardTime
+0.2 getall TakedownAI_Cover Enemy | getall TakedownAI_Cover fLastHeardTime
+0.5 getall TakedownAI_Cover Enemy | getall TakedownAI_Cover fLastHeardTime
