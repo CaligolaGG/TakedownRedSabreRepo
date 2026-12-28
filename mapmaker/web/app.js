@@ -135,6 +135,10 @@ const grid = new THREE.Group(); scene.add(grid);
 { const a = new THREE.GridHelper(12800, 200, 0x2a2e33, 0x2a2e33), b = new THREE.GridHelper(12800, 40, 0x6d5a35, 0x3a4047); b.position.y = .5; grid.add(a, b); }
 const content = new THREE.Group(), ghost = new THREE.Group(), outlines = new THREE.Group(), routeLines = new THREE.Group(); scene.add(content, ghost, outlines, routeLines);
 const gizmo = new TransformControls(top, canvas), handle = new THREE.Object3D(); scene.add(handle, gizmo.getHelper()); gizmo.setSize(.8);
+// One more handle for resizing in 3D: a white cube off the corner that changes all sizes at once. The control's own one sits in the middle, between all the others, and is hard to hit.
+{ const g = gizmo.getHelper().children.find(c => c.gizmo?.scale && c.picker?.scale), at = .42;
+  const add = (to, size, material) => { const m = new THREE.Mesh(new THREE.BoxGeometry(size, size, size).translate(at, at, at), material); m.name = 'XYZ'; m.renderOrder = Infinity; to.add(m); };
+  if (g) { add(g.gizmo.scale, .13, new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false, fog: false, toneMapped: false, transparent: true })); add(g.picker.scale, .22, new THREE.MeshBasicMaterial({ visible: false })); } }
 
 let queued = false;
 function draw() { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; if (playing) return; renderer.render(scene, cam);
@@ -328,7 +332,7 @@ gizmo.addEventListener('objectChange', () => {
   } else if (ctrl && gizmo.axis !== 'XYZ') oneSide(it, s);
   else {
     const k = handle.scale; Object.assign(it, { x: s.x, y: s.y, z: s.z });
-    if (it.type === 'prop') { const r = v => clamp(Math.round(v * 20) / 20, .1, 10); it.sx = r((s.sx ?? 1) * k.x); it.sy = r((s.sy ?? 1) * k.z); it.sz = r((s.sz ?? 1) * k.y); }
+    if (it.type === 'prop') { const fine = gizmo.axis === 'XYZ' ? 100 : 20, r = v => clamp(Math.round(v * fine) / fine, .1, 10); it.sx = r((s.sx ?? 1) * k.x); it.sy = r((s.sy ?? 1) * k.z); it.sz = r((s.sz ?? 1) * k.y); }
     else { const r = v => Math.max(8, Math.round(v / 8) * 8); it.w = r(s.w * k.x); it.d = r(s.d * k.z); if (it.type !== 'floor') it.h = r(s.h * k.y); }
   }
   rebuild(); renderPanel();
@@ -750,7 +754,7 @@ function renderPanel() {
   if (!it) {
     const n = t => map.items.filter(i => i.type === t).length;
     p.append(h('h3', { textContent: 'Nothing selected' }), h('p', { className: 'dim', textContent: 'Click something in the map to change its position, rotation and size.' }), h('p', { className: 'dim', textContent: `${n('room')} rooms, ${n('door')} doors, ${n('prop')} objects, ${n('player')} player and ${n('enemy')} enemy spawns${n('goal') ? `, ${n('goal')} objectives` : ''}.` }),
-      h('h4', { textContent: 'Keys' }), h('p', { className: 'dim' }, 'Shift+click select several', h('br'), 'Drag a rectangle to select', h('br'), 'Ctrl+A everything on this storey', h('br'), 'R turn', h('br'), 'Ctrl+D duplicate', h('br'), 'Ctrl+C, X, V copy, cut, paste', h('br'), 'Delete remove', h('br'), 'Arrows nudge', h('br'), 'W A S D move the camera, Shift faster', h('br'), 'Q, E turn the camera (3D)', h('br'), 'Space+W, Space+S raise, lower it (3D)', h('br'), 'F zoom to selection', h('br'), 'H go to player spawn', h('br'), 'P turn camera around selection', h('br'), 'G, T, B move, rotate, resize', h('br'), 'Ctrl while resizing: only that side')); return;
+      h('h4', { textContent: 'Keys' }), h('p', { className: 'dim' }, 'Shift+click select several', h('br'), 'Drag a rectangle to select', h('br'), 'Ctrl+A everything on this storey', h('br'), 'R turn', h('br'), 'Ctrl+D duplicate', h('br'), 'Ctrl+C, X, V copy, cut, paste', h('br'), 'Delete remove', h('br'), 'Arrows nudge', h('br'), 'W A S D move the camera, Shift faster', h('br'), 'Q, E turn the camera (3D)', h('br'), 'Space+W, Space+S raise, lower it (3D)', h('br'), 'F zoom to selection', h('br'), 'H go to player spawn', h('br'), 'P turn camera around selection', h('br'), 'G, T, B move, rotate, resize', h('br'), 'Ctrl while resizing: only that side', h('br'), 'White cube (3D): all sizes at once')); return;
   }
   const acts = () => h('div', { className: 'row' }, h('button', { textContent: 'Duplicate', title: 'Ctrl+D', onclick: duplicate }), h('button', { textContent: 'Copy', title: 'Ctrl+C, then Ctrl+V to place it', onclick: () => { copy(); paste(); } }), h('button', { textContent: 'Delete', title: 'Delete', onclick: remove }));
   if (extra.size) {

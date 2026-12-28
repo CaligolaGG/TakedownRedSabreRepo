@@ -206,6 +206,7 @@ Choose it at the bottom of the **Map** tab. You see it through windows and openi
 | Arrow keys | Move the selected thing a little; with `Shift` very little |
 | `G`, `T`, `B` | Move, rotate, resize |
 | `Ctrl` while resizing | Only the side you pull moves, and it stops at the **Snap** grid. The opposite side stays where it is. |
+| White cube while resizing | In 3D: pull it to change all sizes at once. |
 | `F` | Zoom to the selection |
 | `H` | Go to the player spawn; again for the next one |
 | `P` | In 3D: turn the camera around the view or around the selection |
