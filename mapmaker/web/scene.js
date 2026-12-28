@@ -200,13 +200,13 @@ export function sky(key, loaded = () => {}) {
 
 export const HINGE = [-71.7, 2.6, 2];           // hinge position inside the opening; the exporter uses the same
 // A door leaf that turns around its hinge (rotation.y of the returned group).
-export async function doorLeaf(kind) {
+export async function doorLeaf(kind, drop = (DOORS[kind] || DOORS.Plywood).drop || 0) {
   const k = DOORS[kind] || DOORS.Plywood, p = pivot(lib.models.get(k.model));
   if (k.slide) return slidingLeaf(k);
   const m = await model(k.model), mesh = new THREE.Mesh(m.g, m.mats), leaf = new THREE.Group();
   mesh.scale.set(k.scale[0], k.scale[2], k.scale[1]); mesh.rotation.y = -k.turn * Math.PI / 180;
   mesh.position.set(p[0], p[2], p[1]).multiply(mesh.scale).applyEuler(mesh.rotation);       // back to its own origin, the hinge
-  leaf.add(mesh); leaf.position.set(HINGE[0], HINGE[2], HINGE[1]); leaf.userData = { solid: m.solid, mesh };
+  leaf.add(mesh); leaf.position.set(HINGE[0], HINGE[2] - drop, HINGE[1]); leaf.userData = { solid: m.solid, mesh };
   return leaf;
 }
 // A sliding door: the returned group stays in place, its `leaf` moves to x = -slide. `fixed` and `solids`: the parts one bumps into.

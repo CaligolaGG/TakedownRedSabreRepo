@@ -54,7 +54,7 @@ export async function buildWorld(map) {
       if (r && !r.loop) stops.push(...stops.slice(1, -1).reverse());       // there and back
       enemies.push({ x: it.x, y: it.y, z: it.z, f, stops, next: 0, wait: it.wait ?? 3, left: it.wait ?? 3 });
     } else if (it.type === 'door') {
-      const g = new THREE.Group(), leaf = await S.doorLeaf(it.kind); g.add(leaf); g.position.copy(V(it.x, it.y, it.z)); g.rotation.y = -it.yaw * Math.PI / 180; scene.add(g); g.updateMatrixWorld(true);
+      const g = new THREE.Group(), leaf = await S.doorLeaf(it.kind, G.doorDrop(map, it)); g.add(leaf); g.position.copy(V(it.x, it.y, it.z)); g.rotation.y = -it.yaw * Math.PI / 180; scene.add(g); g.updateMatrixWorld(true);
       const u = leaf.userData, d = { it, g, leaf, t: 0, open: false, solid: null, slide: u.slide };
       if (d.slide) {                                // opens by itself: its frame is part of the building, only the leaf moves
         for (const f of u.fixed) pieces.push({ ...f.solid, matrix: f.mesh.matrixWorld });

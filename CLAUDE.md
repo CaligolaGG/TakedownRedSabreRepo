@@ -55,7 +55,8 @@ Facts behind it:
 
 ### Kinds of doors (tested in the real game, 2026-12-25)
 
-- Ten leaves: the table `DOORS` in `geometry.js` (model, `turn`, scale) is the only list; every build passes it to the exporter. A door item has `kind`; without it, it is the plywood one. To add one: any usable model hinged at its own origin, 143 to 146 wide, about 247 tall.
+- Ten leaves: the table `DOORS` in `geometry.js` (model, `turn`, scale) is the only list; every build passes it to the exporter. A door item has `kind`; without it, it is the plywood one. To add one: any usable model hinged at its own origin, 143 to 146 wide, about 247 tall. Set `drop` so that it reaches the floor, and `h` if it is shorter than 243 after that.
+- **No gaps (2026-12-28, not yet seen in the game):** the doorway (141 x 243) is smaller than every closed leaf, so the leaf's edges sit inside the wall. It was 148 x 250, which left 2 to 3 units on each side, enough to shoot through. `drop` lowers the leaf to the floor (there were 2 to 6 units under it); `doorDrop()` leaves it out for the doors of the game's own maps, which fit their frames. Both the drawn shape and the collision shape must cover the opening.
 - All use the same stock door mechanism. `make_maker_map.py` adds the models to the door layer's import list (`add_models`: longer name and import tables at the file's end) and sets model, turn and scale per door (`set_leaf`, `place_actor`).
 - The stock leaves carry light baked for another room (black patches on other models). `set_leaf` removes it, the editor bakes new light for the door layer too, and `File/Save All Writable` after the lighting saves that layer. Stock layers that are loaded along get write protection first. With `nolight` doors are black.
 - Enemies open and pass them, and two players see the same state.

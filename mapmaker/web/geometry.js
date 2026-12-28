@@ -3,26 +3,26 @@
 export const T = 16;            // wall, floor and ceiling thickness
 export const HEIGHT = 320;      // default room height
 export const STOREY = HEIGHT + 2 * T;
-export const DOOR = { w: 148, h: 250, depth: 96 };
+export const DOOR = { w: 141, h: 243, depth: 96 };       // a little smaller than every leaf, so nobody can look or shoot past a closed door
 const AIRLOCK = 'PT_Props_Doors_P.';
 // The leaves a door can have. All work the same in the game: hinged at the edge, 143 to 146 wide. `turn` lays the model along the
-// opening, away from the hinge. The exporter gets this table with every build.
+// opening, away from the hinge. `drop` lowers it until it touches the floor. The exporter gets this table with every build.
 export const DOORS = {
-  Plywood: { name: 'Plywood (Killhouse)', model: 'TD05_Props_M.Mesh.TD05_Props_SM_woodlDoorClosed', turn: 0, scale: [1, 1.12, 1] },
-  Wood: { name: 'Wood', model: 'PT_Props_Doors_P.Animated.PT_Props_SM_DoorsWoodFlip', turn: 0, scale: [1, 1, 1] },
-  WoodWindow: { name: 'Wood with window', model: 'PT_Props_Doors_P.Animated.PT_Props_SM_DoorsWoodWinFlip', turn: 0, scale: [1, 1, 1] },
-  Office: { name: 'HQ office', model: 'TD-4_Doors.Mesh.TD04_Door_Interior_Flip', turn: 270, scale: [1, 1, 1] },
-  Glass: { name: 'HQ glass', model: 'TD-4_Arch_Glass.Mesh.TD04_Conference_Glass01_Door', turn: 180, scale: [1, 1, 1] },
-  Exterior: { name: 'HQ exterior', model: 'TD-4_Doors.Mesh.TD04_DoorExterior', turn: 270, scale: [1, .98, 1] },
-  Metal: { name: 'Metal', model: 'PT_Props_Doors_P.Animated.PT_Props_SM_DoorsMetalFlip', turn: 0, scale: [1, 1, 1] },
-  Basement: { name: 'Metal, basement', model: 'PT_Props_Doors_P.Animated.PT_Props_SM_DoorsBasement', turn: 0, scale: [1, 1, 1] },
-  Blue: { name: 'Metal, blue', model: 'TD-1_Doors_P.Mesh.TD-1_SM_DoorsMetalBlue', turn: 180, scale: [1, 1, 1] },
-  Steel: { name: 'Steel', model: 'TD-2_Doors.Mesh.TD02_MetalDoorRotate', turn: 0, scale: [1, 1, 1] },
+  Plywood: { name: 'Plywood (Killhouse)', model: 'TD05_Props_M.Mesh.TD05_Props_SM_woodlDoorClosed', turn: 0, drop: 3, scale: [1, 1.12, 1] },
+  Wood: { name: 'Wood', model: 'PT_Props_Doors_P.Animated.PT_Props_SM_DoorsWoodFlip', turn: 0, drop: 5, scale: [1, 1, 1] },
+  WoodWindow: { name: 'Wood with window', model: 'PT_Props_Doors_P.Animated.PT_Props_SM_DoorsWoodWinFlip', turn: 0, drop: 5, scale: [1, 1, 1] },
+  Office: { name: 'HQ office', model: 'TD-4_Doors.Mesh.TD04_Door_Interior_Flip', turn: 270, drop: 3, scale: [1, 1, 1] },
+  Glass: { name: 'HQ glass', model: 'TD-4_Arch_Glass.Mesh.TD04_Conference_Glass01_Door', turn: 180, drop: 7, h: 234, scale: [1, 1, 1] },
+  Exterior: { name: 'HQ exterior', model: 'TD-4_Doors.Mesh.TD04_DoorExterior', turn: 270, drop: 3, scale: [1, .98, 1] },
+  Metal: { name: 'Metal', model: 'PT_Props_Doors_P.Animated.PT_Props_SM_DoorsMetalFlip', turn: 0, drop: 5, scale: [1, 1, 1] },
+  Basement: { name: 'Metal, basement', model: 'PT_Props_Doors_P.Animated.PT_Props_SM_DoorsBasement', turn: 0, drop: 5, scale: [1, 1, 1] },
+  Blue: { name: 'Metal, blue', model: 'TD-1_Doors_P.Mesh.TD-1_SM_DoorsMetalBlue', turn: 180, drop: 5, scale: [1, 1, 1] },
+  Steel: { name: 'Steel', model: 'TD-2_Doors.Mesh.TD02_MetalDoorRotate', turn: 0, drop: 3, scale: [1, 1, 1] },
   AirLock: { name: 'Air lock (Biolab)', model: AIRLOCK + 'Animated.PT_Props_SM_AirLockDoor', slide: 154, w: 168, h: 258,
-    leaf: [[AIRLOCK + 'Animated.PT_Props_SM_AirLockDoor', -86.5, -23.8, 0, 90, [.7, 1, 1]], [AIRLOCK + 'Mesh.PT_Props_SM_AirLockHandle', -20.3, -5.6, 92.8, 90, [-.7, 1, 1]], [AIRLOCK + 'Mesh.PT_Props_SM_AirLockHandle', -20.3, 5.6, 92.8, 90, [.7, 1, 1]]],
+    leaf: [[AIRLOCK + 'Animated.PT_Props_SM_AirLockDoor', -90.2, -23.8, 0, 90, [.7, 1.02, 1]], [AIRLOCK + 'Mesh.PT_Props_SM_AirLockHandle', -22.7, -5.6, 92.8, 90, [-.7, 1, 1]], [AIRLOCK + 'Mesh.PT_Props_SM_AirLockHandle', -22.7, 5.6, 92.8, 90, [.7, 1, 1]]],
     frame: [[AIRLOCK + 'Mesh.PT_Props_SM_AirLockDoorFrame', -86.5, -23.8, 0, 90, [.7, 1, 1]]] },
-  SlideGlass: { name: 'HQ glass', model: 'TD-4_Arch_Glass.Mesh.TD04_Conference_Glass01_Door', slide: 145, w: 143, h: 243,
-    leaf: [['TD-4_Arch_Glass.Mesh.TD04_Conference_Glass01_Door', 70.8, 1.2, -1, 0, [1, .5, 1.02]]], frame: [] },
+  SlideGlass: { name: 'HQ glass', model: 'TD-4_Arch_Glass.Mesh.TD04_Conference_Glass01_Door', slide: 145, w: 143, h: 240,
+    leaf: [['TD-4_Arch_Glass.Mesh.TD04_Conference_Glass01_Door', 72.1, 1.2, -4.3, 0, [1, .5, 1.02]]], frame: [] },
   SlideSteel: { name: 'Steel', model: 'TD-2_Doors.Mesh.TD02_MetalDoorRotate', slide: 143, w: 142, h: 244,
     leaf: [['TD-2_Doors.Mesh.TD02_MetalDoorRotate', -72, 1.8, 0, 0, [1, .45, 1]]], frame: [] },
 };
@@ -31,6 +31,8 @@ export const DOORS = {
 export const SENSOR = 190;
 export const slides = it => it.type === 'door' && !!DOORS[it.kind]?.slide;
 export const doorSize = it => ({ w: DOORS[it.kind]?.w || DOOR.w, h: DOORS[it.kind]?.h || DOOR.h });
+// How far a hinged leaf is lowered to the floor. Not in the doorways of the game's own maps: those fit the leaf as it is.
+export const doorDrop = (map, it) => map.stock && !snapToWall(map.items, it.x, it.y, it.z, 40) ? 0 : (DOORS[it.kind] || DOORS.Plywood).drop || 0;
 // Is there enough wall beside the door for the leaf to disappear in?
 export function slideRoom(boxes, it) {
   const k = DOORS[it.kind], end = k.slide + k.w / 2;
@@ -389,5 +391,5 @@ export function problems(map, sizeOf = () => null, ground = () => null) {
 // Everything the exporter needs, already worked out.
 export function compile(map) {
   const k = SKIES[map.sky];
-  return { ...map, mission: mission(map), game: gameUrl(map), sky: k ? { key: map.sky, dome: k.dome, material: k.material, light: k.sun.slice(0, 2), sun: map.sun === false ? null : k.sun } : null, doorTypes: Object.fromEntries(Object.entries(DOORS).filter(([, d]) => !d.slide)), slideDoors: slideDoors(map.items), routes: routes(map.items), ramps: map.items.filter(i => i.type === 'stairs').map(i => !!ramp(i)), breaks: map.items.filter(i => i.type === 'prop').map((it, n) => breakable(it) ? { n, kit: BREAKS[it.model] || null, damage: toughness(it) } : null).filter(Boolean), breakKits: BREAKS, weapons: map.items.filter(i => i.type === 'enemy').map((e, n) => ({ n, loadout: WEAPONS[e.weapon] && loadout(e.weapon) })).filter(w => w.loadout), solids: solids(map.items), lights: lights(map.items) };
+  return { ...map, items: map.items.map(i => i.type === 'door' && !slides(i) ? { ...i, drop: doorDrop(map, i) } : i), mission: mission(map), game: gameUrl(map), sky: k ? { key: map.sky, dome: k.dome, material: k.material, light: k.sun.slice(0, 2), sun: map.sun === false ? null : k.sun } : null, doorTypes: Object.fromEntries(Object.entries(DOORS).filter(([, d]) => !d.slide)), slideDoors: slideDoors(map.items), routes: routes(map.items), ramps: map.items.filter(i => i.type === 'stairs').map(i => !!ramp(i)), breaks: map.items.filter(i => i.type === 'prop').map((it, n) => breakable(it) ? { n, kit: BREAKS[it.model] || null, damage: toughness(it) } : null).filter(Boolean), breakKits: BREAKS, weapons: map.items.filter(i => i.type === 'enemy').map((e, n) => ({ n, loadout: WEAPONS[e.weapon] && loadout(e.weapon) })).filter(w => w.loadout), solids: solids(map.items), lights: lights(map.items) };
 }

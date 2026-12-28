@@ -285,7 +285,7 @@ def start(slide): SLIDE.update(slide)
 
 if __name__ == '__main__':
     import subprocess
-    js = "import('file:///%s/mapmaker/web/geometry.js').then(G=>console.log(JSON.stringify([...G.DOORS.AirLock.leaf[0],Object.keys(G.BREAKS)])))" % A.ROOT.replace(os.sep, '/')
+    js = "import('file:///%s/mapmaker/web/geometry.js').then(G=>console.log(JSON.stringify([...G.DOORS.AirLock.frame[0],Object.keys(G.BREAKS)])))" % A.ROOT.replace(os.sep, '/')
     v = json.loads(subprocess.check_output(['node', '-e', js])); slide = dict(x=v[1], y=v[2], z=v[3], turn=v[4], breaks=set(v[-1])); names = sys.argv[1:] or list(MAPS)
     with ProcessPoolExecutor(6, initializer=start, initargs=(slide,)) as ex: res = list(ex.map(convert, names))
     for _, text in res: print(text)

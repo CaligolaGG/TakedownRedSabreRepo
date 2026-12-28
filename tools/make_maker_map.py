@@ -187,11 +187,12 @@ def make_doors(doors, types, target):
             pos = (d['x'] + hx, d['y'] + hy, d['z'] + HINGE[2])
         else:
             yaw, pos = turn, park(n)
+        low = (pos[0], pos[1], pos[2] - (doors[n].get('drop', 0) if n < len(doors) else 0))      # the leaf alone goes down to the floor
         kind = doors[n].get('kind', 'Plywood') if n < len(doors) else 'Plywood'
         if kind == 'Plywood':                                # as the prefab has it
-            place_actor(p, raw, door, pos, yaw); set_leaf(p, raw, where[props(door)['StaticMeshComponent']])
+            place_actor(p, raw, door, low, yaw); set_leaf(p, raw, where[props(door)['StaticMeshComponent']])
         else:
-            t = types[kind]; place_actor(p, raw, door, pos, yaw + t['turn'], scale=t['scale'])
+            t = types[kind]; place_actor(p, raw, door, low, yaw + t['turn'], scale=t['scale'])
             set_leaf(p, raw, where[props(door)['StaticMeshComponent']], refs[t['model']])
         m, c, mid = shapes[round(yaw / 90) % 4]; cx, cy = spin(centre[0], centre[1], yaw); ce = p.exports[c]
         place_actor(p, raw, vol, (pos[0] + cx - mid[0], pos[1] + cy - mid[1], pos[2] + centre[2] - mid[2]), 0, m + 1)
