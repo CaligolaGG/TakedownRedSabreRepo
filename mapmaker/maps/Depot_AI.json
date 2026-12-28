@@ -8,7 +8,7 @@
   "heavy": 2
  },
  "sky": "Evening",
- "win": "all",
+ "win": "objectives",
  "time": 45,
  "appear": {
   "Bomb": 3,

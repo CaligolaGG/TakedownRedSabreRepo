@@ -8,7 +8,7 @@
   "heavy": 2
  },
  "sky": "Day",
- "win": "all",
+ "win": "objectives",
  "time": 45,
  "appear": {
   "Server": 2,
