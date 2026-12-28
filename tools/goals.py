@@ -170,7 +170,7 @@ def logic(w, like, main, made, there, mission):
     bomb_mode(w)
     b = Board(w, like, main, made, there); goals, zones = mission['goals'], zones_of(mission)
     won = b.box('TakedownGame.TDSeqAct_MissionCompleted', (), [('Out', [])])
-    if zones:                                                # everybody who is still alive has to be in the zone. Of several, the menu leaves one
+    if zones:                                                # everybody who is still alive has to be in the zone. With several in the match each one counts, and the team may even split up
         zone, none, one = b.number(), b.number(), b.number(1); alive = b.var('TakedownGame.TDSeqVar_AliveTeammates'); again = b.new('Engine.SeqAct_Delay')
         full = b.compare(zone, alive, 'A >= B', [won], [again], 'A < B'); some = b.compare(zone, none, 'A > B', [full], [again], 'A <= B'); b.wait(1, [some], again)
         count = lambda cls: b.box('Engine.SeqAct_' + cls, (), [('Out', [])], [('A', [zone], 'ValueA', 0), ('B', [one], 'ValueB', 0), ('IntResult', [zone], 'IntResult', 1)], 'Engine.SeqVar_Int')

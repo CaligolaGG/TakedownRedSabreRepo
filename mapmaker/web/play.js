@@ -24,7 +24,7 @@ export async function buildWorld(map) {
     const m = S.solidMesh(b); m.updateMatrixWorld(); m.matrixAutoUpdate = false; if (b.mat !== 'Invisible') scene.add(m);
     pieces.push({ pos: m.geometry.attributes.position.array, idx: m.geometry.index.array, matrix: m.matrixWorld });
   }
-  for (const it of map.items) if (it.type === 'stairs' && G.ramp(it)) {       // what feet touch on stairs, as in the game
+  for (const it of G.climbs(map.items)) if (G.ramp(it)) {       // what feet touch on stairs, as in the game
     const side = G.ramp(it).map(([x, z]) => [-1, 1].map(k => { const [px, py] = G.rot(x, k * it.d / 2, it.yaw || 0); return [it.x + px, it.z + z, it.y + py]; })).flat();
     pieces.push({ pos: side.flat(), idx: [0, 1, 7, 0, 7, 6, 6, 7, 5, 6, 5, 4], matrix: new THREE.Matrix4() });
   }
@@ -82,8 +82,8 @@ function finish(q) { q.done = true; for (const p of q.parts) if (p.when) p.mesh.
 export function work(w, me, dt, using) {
   const now = using && nearGoal(w, me); for (const q of w.goals) if (q !== now) q.t = 0;
   if (now && (now.t += dt) >= now.need) finish(now);
-  const zone = w.goals.find(q => q.it.kind === 'Extract'), rest = w.goals.filter(q => q !== zone && !q.done).length; if (!zone || rest || zone.done) return;
-  zone.g.visible = true; if (Math.hypot(zone.it.x - me.pos.x, zone.it.y - me.pos.z) < (zone.it.r || 200) + P.radius && Math.abs(zone.it.z - me.pos.y) < 200) zone.done = true;
+  const zones = w.goals.filter(q => q.it.kind === 'Extract'), rest = w.goals.filter(q => !zones.includes(q) && !q.done).length; if (rest || zones.some(z => z.done)) return;
+  for (const zone of zones) { zone.g.visible = true; if (Math.hypot(zone.it.x - me.pos.x, zone.it.y - me.pos.z) < (zone.it.r || 200) + P.radius && Math.abs(zone.it.z - me.pos.y) < 200) zone.done = true; }
 }
 export function shoot(w, me) {                      // hard drives: the nearest one in the line of sight
   const cos = Math.cos(me.pitch), dir = new THREE.Vector3(-Math.sin(me.yaw) * cos, Math.sin(me.pitch), -Math.cos(me.yaw) * cos), from = me.pos.clone(); from.y += me.eye;
@@ -94,9 +94,9 @@ export function shoot(w, me) {                      // hard drives: the nearest 
   if (hit && hit.d < Infinity && hit.d < wall + 5) finish(hit.q);
 }
 export function todo(w) {
-  if (!w.goals.length) return ''; const zone = w.goals.find(q => q.it.kind === 'Extract'), l = w.goals.filter(q => q !== zone), done = l.filter(q => q.done).length;
+  if (!w.goals.length) return ''; const zones = w.goals.filter(q => q.it.kind === 'Extract'), l = w.goals.filter(q => !zones.includes(q)), done = l.filter(q => q.done).length;
   if (done < l.length) return `Objectives ${done} of ${l.length}. Next: ${l.find(q => !q.done).k.verb.toLowerCase()}`;
-  return zone && !zone.done ? 'All objectives done. Go to the green zone' : w.win === 'objectives' || !w.enemies.length ? 'Mission complete' : 'All done. In the game, all enemies must be dead too';
+  return zones.length && !zones.some(z => z.done) ? `All objectives done. Go to ${zones.length > 1 ? 'one of the green zones' : 'the green zone'}` : w.win === 'objectives' || !w.enemies.length ? 'Mission complete' : 'All done. In the game, all enemies must be dead too';
 }
 const SPEED = d => d.slide ? 1.3 : 1;                  // the game's own
 

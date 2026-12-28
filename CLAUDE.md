@@ -47,6 +47,7 @@ Facts behind it:
 - Build times: about 80 seconds without lighting, 2.5 minutes for `Demo`, 4 minutes for a room with 60 detailed objects. All objects at once (535 then) took over 10 minutes of lighting and was stopped (it loads fine unlit, without a crash).
 - The example map `Demo`: 7 rooms on 2 storeys, 6 doors of different kinds (one air lock), 9 enemies, 3 patrols, 4 chosen weapons, 3 objectives (bomb in one of three places, server and hard drive in one of two), one breakable pane of glass. It is rebuilt for every new feature.
 - `Office_AI` (31 rooms, 43 doors, 24 enemies on 47 spawns) and `Depot_AI` (24 rooms, 34 doors, 24 enemies on 49 spawns): two storeys each, doubled in size on 2026-12-27 (`officeNorth`, `depotSouth`), made by `work\ai\maps_ai.mjs`, which also lists furniture that sticks in walls, doorways or other furniture. Running it with `save` again overwrites changes made in the map maker.
+- `Hotel_AI_Adv` (2026-12-28): an L-shaped hotel with restaurant, five bedrooms, laundry, roof and two fire escapes, 22 enemies on 34 spawns, 3 of 8 bombs, 2 of 4 hostages, two extraction zones at the same time. Made by `work\ai\hotel.mjs [save]`; changed by the user since, so don't save it from the script again. `TD_1_WindowFrameGlass` alone is so clear in the game that the user took the windows for empty: they now have the HQ's striped glass and a frame (not seen in the game yet). `work\ai\check-map.mjs` holds the checks for all three scripts; its `room()` measures how wide the way to every spot is with all hinged doors open (hotel: at least 110; a person is 68 wide).
 - The level editor crashes at its start while no mouse is connected (`CreateDevice( GUID_SysMouse`). `work\ai\build-when-mouse.ps1 -Maps A,B` waits for one.
 - Big maps are imported in portions (`portions()` in `make_maker_map.py`). None may come near 500 objects: what was imported stays selected, and with more the editor asks before the next import (also before `SELECT NONE`), which then never happens.
 - Not seen in the game yet (2026-12-27): `TDXPause` and the doubled maps. `node work\ai\play-goals.mjs <map>` writes steps for `ai-test.ps1` that play the whole mission; `wait-idle.ps1` waits until the PC is free.
@@ -76,6 +77,12 @@ Facts behind it:
 
 - `ramp()` in `geometry.js`: an invisible slope that touches the edge of every step. In the game it is the `BlockingVolume` `StairRamp*` (`stair_helpers()`), which stops people but not bullets; the editor's test walks on it too. Every step used to lift the view with a jerk.
 - Over 45 degrees nobody can walk on a slope (`WalkableFloorZ` 0.7), so such stairs stay steps.
+
+### Objects that work as stairs or floor (2026-12-28, not yet seen in the game)
+
+- `it.as` = `'stairs'` or `'floor'` on an object. `tools\flights.py` finds the steps in the models (21 have some) and writes them into `assets.json` as `flights`; the editor copies them to the object, so geometry.js and the build need no model. `climbs()` turns them into the same boxes as drawn stairs: ramp, guards for the walkways, routes and the hole above all use that (`compile().climbs`, instead of `ramps`).
+- Tested by building `node work\ai\climb.mjs nolight`: two storeys joined only by stock stairs, every enemy finds its way; in the editor's test the jerk per step fell from 30 to 2.
+- **Placing in 3D:** `spot()` in `app.js` takes the surface under the mouse; before, everything went to the floor of the chosen storey behind it. Openings follow the mouse up the wall, doors stand at the foot of the wall pointed at.
 
 ### Things that break (tested in the real game, 2026-12-27)
 
@@ -109,6 +116,7 @@ Facts behind it:
 - Hostages: only the two ship workers have the kneeling pose, the scientist stands like a soldier.
 - **Only some take part:** `map.appear` = `{Bomb: 2}`. `mission().picks` goes into the menu actor as `Picks` (`2:0,3,5;...`). `TDXMenu.Draw()` picks anew for every match, switches off the events of the others (number 8000 + n), hides their parts, lowers the `TDXTotal` variable, and keeps their `TDObj_Bomb` inactive (`KeepOut`, because the bomb mode activates all at the start). Every kind works; of several extraction zones (`GoalZone_n`, entry `1z:...`) it is always one, and it doesn't count for `TDXTotal`. Logic variables that point to a removed thing are emptied, or the logic would show a zone's arrow again. In Tango Hunt all objectives are hidden that way. So all parts are movable objects without a baked shadow, also the fixed ones (`GoalFix_*`).
 - **Within reach:** an objective is offered when the player's body (radius 34) touches its area `at`. `standing()` in `geometry.js` looks for a free spot near enough (the editor warns), `check_map.py` asks the same of the finished walkways, `node work\ai\reach.mjs <map>` shows the spots.
+- **Several extraction zones at once:** `map.appear.Extract` = 2. Without it always one. All zones share one counter, so the mission is won when everybody alive is in any of them.
 - **Texts in the pause menu and the report:** the game has one fixed text per mode ("Disarm all bombs"). `TDXPause` replaces both screens: `TDXMenu` gives it to the HUD as `TDPauseClass`, `TDXMenuUI.OwnReport()` swaps the report, which the game creates itself. The map holds `Goals` (`Bomb:0,3;Kill:;Extract:7`, from `goals.todo()`); the host turns it into `Todo` (`Bomb,1,2/...`), which travels to guests behind the current map in `sMapVariant`.
 - Test without opening the game: `node work\ai\pick-all.mjs` (all kinds three times), build `AITest`, then `work\ai\server-check.ps1` runs the server hidden and shows what was drawn.
 - Study tools in `work\ai`: `objs.py` (which stock maps use which objective classes), `bombs.py` (all stock objectives), `graph.py <map>` (what leads to messages and results), `sounds.py`. Tests: `goals.mjs` (all kinds), `goals2.mjs [coop]` (winning, losing), steps in `steps-goals.txt`, `steps-win.txt`, `steps-lose.txt`; `recook.ps1` packs again without the editor.
@@ -133,6 +141,14 @@ Facts behind it:
 - `share\TDX_Maps.zip` (`tools\pack-map.ps1`, brought up to date by every `play.bat`): maps, `TDXMenu.u`, a map list without our address, and `play.bat`, which also works in a friend's game folder.
 - Tests: `ai-test.ps1` and `coop-test.ps1` know `key F2`, `key Enter`..., `ai-test.ps1` also `click x y` and `move x y`. Steps: `steps-play.txt`, `steps-play2.txt` (stock map, back to the main menu), `steps-join.txt` (nobody there), `steps-mouse.txt`, `coop-play.txt` (hosting, joining, changing the map), `coop-versus.txt`, `coop-versus2.txt` (against each other), `all-stock.ps1` (every stock map), `play-check.ps1` (the real `play.bat`; `-Bat` for a friend's folder). Start in the main menu with `-Url "TakedownEntry?Mutator=TDXMenu.TDXMutator" -Load 23`. `python work\ai\pics.py <name>` puts the pictures side by side. Sound: `work\ai\sound-test.ps1` records only the game (never the whole PC: the user may be listening to something), `hear.py` shows it. The game is silent unless its window is in front, so the step `hold` keeps it there, but only when nobody is using the PC. The scripts put the player's settings back afterwards.
 - `work\ai\wait-free.sh` waits until nobody uses editor, game or server; `menu-round.sh <map>...` packs maps again.
+
+### Our own models (`tools\models.py`, 2026-12-28)
+
+- 16 low-poly models drawn in code (`MODELS`): bed, nightstand, wardrobe, curtains, toilet, washbasin, shower, stove, washer, dryer, laundry cart, car, table setting, plates, glasses, hotel sign. Plain colors only, given as in `substitute.py` (`paint`, `chrome`, `glow`, glass), so nothing in them comes from the game.
+- `tools\build-models.ps1` makes `editor\...\Content\TDXModels.upk` (part of the setup; again after changing a model): each model is imported as one brush, then the editor's own command `STATICMESH FROM SELECTION PACKAGE= NAME=` turns it into a model, and `OBJ SAVEPACKAGE` saves the package. The editor joins overlapping parts and sorts the surfaces its own way: `--finish` notes that order in `work\models-order.json`, cuts the stand-in materials and marks the package `ServerSideOnly` (as with `TDXMenu`, otherwise hosts would refuse players).
+- `python tools\models.py` adds them to the map maker's library, as does `export_assets.py`. They collide with their drawn triangles. Other car colors: `COLORS`, used per object as `mats: {0: 'TDX.CarBlue'}`.
+- Making models leaves `Content\GameAssetDatabase.journal` in our editor copy. With it, the editor stops at every start at a warning about its asset database and builds time out, so `build-models.ps1` deletes it.
+- The package travels inside each map, so friends need nothing extra.
 
 ### Models whose materials the game has no shaders for
 
@@ -209,7 +225,7 @@ Tried and rejected: Recast walkways (`bUseRecast`), patching `Engine.u`.
 - GitHub, **public**: https://github.com/CaligolaGG/TakedownRedSabreRepo. It holds only our own work. Nothing from the game may go in: no maps, packages, extracted models, sky photographs, `script-src`, zips for friends. `.gitignore` keeps them out; check `git status` before adding anything with `-f`.
 - `tools\setup.ps1` (called by both `.bat` files) makes the rest from the user's Steam copy: copies `game\`, `server\`, `editor\`, sets the editor's settings (`Set-EditorSettings`), unpacks the shader file, then `align_packages.py`, `substitute.py`, `export_assets.py`, `draft_skies.py`, and the template `TDX_TemplateCoop` in a first editor run. Finished steps are marked in `work\setup\*.done`. **Any new change to our copies must also go into this script**, or it is missing for everyone else.
 - `draft_skies.py` draws stand-ins for the sky pictures of the editor; real ones on this PC are never replaced.
-- Maps in `mapmaker\maps` are ignored except `Demo.json`, `Office_AI.json` and `Depot_AI.json`.
+- Maps in `mapmaker\maps` are ignored except `Demo.json`, `Office_AI.json`, `Depot_AI.json` and `Hotel_AI_Adv.json`.
 - The project path must not contain spaces.
 
 ## Folder rules

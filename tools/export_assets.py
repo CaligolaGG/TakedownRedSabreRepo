@@ -17,6 +17,7 @@ import assets as A
 import find_materials as fm
 import materials
 import mesh
+import models
 import stock_maps
 import substitute
 
@@ -210,6 +211,8 @@ if __name__ == '__main__':
     for m in [*(m for r in good for m in r['mats']), *extra.values()]: m['tex'] = None if m['tex'] in errs else tex.get(m['tex'])
     json.dump(dict(models=good, materials=extra, surfaces={k: dict(tex=tex[v], size=materials.LIBRARY[k][5], grey=materials.FADED.get(k, 0)) for k, v in surf.items()}),
               open(os.path.join(OUT, 'assets.json'), 'w'), separators=(',', ':'))
+    models.merge(OUT)                               # our own models
+    os.system('"%s" "%s" "%s"' % (sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'flights.py'), OUT))      # where stairs have their steps
     if os.path.isdir(FINAL): shutil.rmtree(FINAL)   # our own earlier export
     os.rename(OUT, FINAL)
     import collections

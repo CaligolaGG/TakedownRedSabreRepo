@@ -1,6 +1,6 @@
 // Makes the two example maps Office_AI and Depot_AI for the map maker: node maps_ai.mjs [save]      Without "save" it only checks them.
 // The maps are normal ones afterwards: change them in the map maker. Saving again would undo such changes.
-import * as G from '../../mapmaker/web/geometry.js'; import fs from 'fs';
+import * as G from '../../mapmaker/web/geometry.js'; import fs from 'fs'; import { report } from './check-map.mjs';
 const root = new URL('../../', import.meta.url), lib = Object.fromEntries(JSON.parse(fs.readFileSync(new URL('mapmaker/web/assets/assets.json', root))).models.map(m => [m.id, m]));
 const F2 = 352, P = { desk: 'TD-4_Props_Furn.Mesh.TD04_Furn_SM_Desk1', table: 'TD-4_Props_Furn.Mesh.TD04_Furn_Table01', conf: 'TD_Common_Props_P.Mesh.TD_ConfTable', chair: 'PT_Props_Furn_P.Mesh.PT_Props_SM_ExecChair', stool: 'TD_Common_Props_P.Mesh.TD_Stackable_Chair',
   shelf: 'PT_Props_Furn_P.Mesh.PT_Props_Furn_SM_Shelves', locker: 'TD-2_Props_Misc.Mesh.TD04_Prop_Locker', drum: 'TD-2_Props_Misc.Mesh.TD02_Props_Drum01', cooler: 'TD-2_Props_Misc.Mesh.TD02_Props_Watercooler', box: 'TD-2_Props_Misc.Mesh.TD_2_Prop_CardboardBox01',
@@ -174,19 +174,4 @@ function depotSouth(m) {
   enemy(3000, -128, F2, 180, [[2200, -128]]); enemy(2420, -450, F2, 90); enemy(2780, -420, F2, 180, null, { weapon: 'SASS' }); enemy(2250, -1060, F2, 45); enemy(2620, -1040, F2, 90, [[3050, -1040], [3050, -1450], [2950, -400]], { wait: 3 }); enemy(3000, -1300, F2, 180);
 }
 
-const sizeOf = it => { const i = lib[it.model]; return i && i.solid !== 'none' ? i.hi.map((v, k) => (v - i.lo[k]) * it['s' + 'xyz'[k]]) : null; };
-for (const map of [office(), depot()]) {
-  const n = t => map.items.filter(i => i.type === t).length, e = map.enemies;
-  for (const p of map.items.filter(i => i.type === 'prop')) if (!lib[p.model]) console.log('unknown model', p.model);
-  console.log(map.name, `${n('room')} rooms, ${n('door')} doors, ${n('prop')} objects, ${e.light + e.medium + e.heavy} enemies on ${n('enemy')} places, ${G.solids(map.items).length} pieces`);
-  console.log(`  ${(map.items.filter(i => i.type === 'room').reduce((a, r) => a + r.w * r.d, 0) / 1e6).toFixed(1)} million square units of floor`);
-  // furniture that sticks in a wall, in other furniture or in a doorway
-  const box = o => { const s = o.type === 'goal' ? G.GOALS[o.kind].solid && G.GOALS[o.kind].size : sizeOf(o); return s && { id: o.id, n: (o.model || o.kind).split('.').pop(), c: [o.x, o.y, o.z + s[2] / 2], h: s.map(v => v / 2), yaw: o.yaw || 0 }; }, meets = (a, b, gap = 6) => [a, b].every(p => [0, 1].every(k => { const [ux, uy] = G.rot(k ? 0 : 1, k ? 1 : 0, p.yaw), reach = q => { const [ax, ay] = G.rot(q.h[0], 0, q.yaw), [bx, by] = G.rot(0, q.h[1], q.yaw); return Math.abs(ax * ux + ay * uy) + Math.abs(bx * ux + by * uy); }; return Math.abs((a.c[0] - b.c[0]) * ux + (a.c[1] - b.c[1]) * uy) < reach(a) + reach(b) - gap; })) && Math.abs(a.c[2] - b.c[2]) < a.h[2] + b.h[2] - gap;
-  const things = map.items.filter(i => i.type === 'prop' || i.type === 'goal').map(box).filter(Boolean), walls = G.solids(map.items).map(b => ({ ...b, n: b.role })), ways = map.items.filter(i => i.type === 'door' || i.type === 'opening' && i.h > 200).map(d => ({ n: 'way ' + (d.kind || ''), c: [d.x, d.y, d.z + 100], h: [60, 100, 90], yaw: d.yaw }));
-  things.forEach((t, k) => { for (const o of [...things.slice(0, k), ...walls, ...ways]) if (meets(t, o)) console.log('  touches:', t.n, t.c.slice(0, 2).map(Math.round).join(), Math.round(t.c[2]), 'and', o.n, o.c.map(Math.round).join()); });
-  for (const p of G.problems(map, sizeOf)) { const i = map.items.find(i => i.id === p.id); console.log(p.stop ? ' STOP' : ' note', p.text, i ? `(${i.type} ${i.x},${i.y},${i.z})` : ''); }
-  if (process.argv.includes('save')) {
-    fs.writeFileSync(new URL(`mapmaker/maps/${map.name}.json`, root), JSON.stringify(map, null, 1));
-    fs.writeFileSync(new URL(`work/TDX_${map.name}.json`, root), JSON.stringify({ ...G.compile(map), counts: { light: e.light, medium: e.medium, heavy: e.heavy, n: n('enemy') } }));
-  }
-}
+for (const map of [office(), depot()]) report(map, process.argv.includes('save'));

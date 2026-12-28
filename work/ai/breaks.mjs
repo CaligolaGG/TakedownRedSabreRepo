@@ -12,6 +12,6 @@ room(700,912,1600,1024); room(700,912,1600,1024,352); add({type:'opening',x:200,
 add({type:'enemy',x:1300,y:600,z:352,yaw:180}); for(let i=0;i<4;i++) add({type:'player',x:-1700+i*90,y:200,yaw:270});
 const goal=(kind,x,y,yaw,o={})=>add({type:'goal',kind,x,y,yaw,...o});
 for(let k=0;k<4;k++) goal('Bomb',300+k*130,300,270); for(let k=0;k<3;k++) goal('Server',900+k*150,340,270); for(let k=0;k<2;k++) goal('Hostage',1400+k*130,300,270);
-const map={version:1,name:'AITest',enemies:{auto:false,light:1,medium:0,heavy:0},items:it,appear:{Bomb:2,Server:1,Hostage:1},win:'objectives'}; console.log(G.problems(map)); const c=G.compile(map); console.log(JSON.stringify(c.mission.picks),c.breaks.length,c.ramps);
+const map={version:1,name:'AITest',enemies:{auto:false,light:1,medium:0,heavy:0},items:it,appear:{Bomb:2,Server:1,Hostage:1},win:'objectives'}; console.log(G.problems(map)); const c=G.compile(map); console.log(JSON.stringify(c.mission.picks),c.breaks.length,c.climbs);
 fs.writeFileSync(new URL('../TDX_AITest.json',import.meta.url),JSON.stringify({...c,counts:{light:1,medium:0,heavy:0,n:1},nolight:process.argv.includes('light')?0:1}));
 if(process.argv.includes('save')) fs.writeFileSync(new URL('../../mapmaker/maps/AITest.json',import.meta.url),JSON.stringify(map));

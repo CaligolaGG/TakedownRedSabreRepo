@@ -139,9 +139,9 @@ export function mission(map) {
   return { win: map.win === 'objectives' ? 'objectives' : 'all', picks, goals: goals.filter(g => g.kind !== 'Extract'), zones: goals.filter(g => g.kind === 'Extract') };
 }
 // How many objectives of a kind take part: map.appear = {Bomb: 2} means 2 of all placed bombs, drawn anew for every match. Otherwise all of them.
-// Of several extraction zones it is always one.
+// Of several extraction zones it is one, unless the map asks for more: then everyone may choose where to go.
 export const placed = (map, kind) => map.items.filter(i => i.type === 'goal' && i.kind === kind).length;
-export const appear = (map, kind) => { const n = placed(map, kind), k = map.appear?.[kind]; return kind === 'Extract' ? Math.min(1, n) : k > 0 ? Math.min(k, n) : n; };
+export const appear = (map, kind) => { const n = placed(map, kind), k = map.appear?.[kind]; return k > 0 ? Math.min(k, n) : kind === 'Extract' ? Math.min(1, n) : n; };
 // One such draw: the objectives that are in the match.
 export function draw(map) {
   return Object.keys(GOALS).flatMap(kind => { const l = map.items.filter(i => i.type === 'goal' && i.kind === kind); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l.slice(0, appear(map, kind)); });
@@ -166,7 +166,15 @@ const box = (it, role, mat, lx, ly, lz, w, d, h) => {   // centre and size in th
   return { id: it.id, role, mat, c: [it.x + x, it.y + y, it.z + lz], h: [w / 2, d / 2, h / 2], yaw: it.yaw || 0 };
 };
 
-export function stairSteps(it) { return Math.max(2, Math.ceil(it.h / 16)); }
+export function stairSteps(it) { return it.n || Math.max(2, Math.ceil(it.h / 16)); }
+// Objects can work like something from the Build tab: it.as = 'floor' or 'stairs'. Stairs bring their flights along (it.flights, found by tools/flights.py:
+// foot and head from the object's origin, width, number of steps). Here they become the same as drawn stairs: {x, y, z, w, d, h, yaw, n}.
+export function climbs(items) {
+  return items.flatMap(it => it.type === 'stairs' ? [it] : it.type !== 'prop' || it.as !== 'stairs' || it.pitch || it.roll ? [] : (it.flights || []).map(([a, b, c, d, e, f, wide, n]) => {
+    const [x0, y0] = rot(a * it.sx, b * it.sy, it.yaw || 0), [x1, y1] = rot(d * it.sx, e * it.sy, it.yaw || 0), w = Math.hypot(x1 - x0, y1 - y0), k = .5 + 1 / n;       // the last step reaches one step further
+    return { id: it.id, prop: true, x: it.x + x0 + (x1 - x0) * k, y: it.y + y0 + (y1 - y0) * k, z: it.z + c * it.sz, w, d: wide * Math.abs(Math.abs(d - a) > Math.abs(e - b) ? it.sy : it.sx), h: (f - c) * it.sz, n, yaw: Math.round(Math.atan2(y1 - y0, x1 - x0) / rad * 10) / 10 };
+  }));
+}
 // Steps are only for the eyes: people walk on an invisible ramp that touches the edge of every step. Without it each step lifts the view with a jerk.
 // The ramp's outline from the side, in the stairs' own frame: [along, height]. Null if it would be too steep to walk on (over 45 degrees).
 export function ramp(it) { const run = it.w / stairSteps(it), a = it.w / 2; return it.h / stairSteps(it) > run ? null : [[-a - run, 0], [a, 0], [a, it.h], [a - run, it.h]]; }
@@ -188,7 +196,8 @@ function rawBoxes(it) {
     case 'block': out.push(box(it, 'block', it.mat, 0, 0, h / 2, w, d, h)); break;
     case 'stairs': {
       const n = stairSteps(it), run = w / n;
-      for (let i = 0; i < n; i++) out.push(box(it, 'stairs', it.mat, -w / 2 + run * (i + .5), 0, h * (i + 1) / n / 2, run, d, h * (i + 1) / n));
+      // `open`: treads with nothing below them, like a fire escape.
+      for (let i = 0; i < n; i++) { const top = h * (i + 1) / n, thick = it.open ? Math.min(top, h / n + 8) : top; out.push(box(it, 'stairs', it.mat, -w / 2 + run * (i + .5), 0, top - thick / 2, run, d, thick)); }
     }
   }
   return out;
@@ -200,6 +209,11 @@ export function cutters(items) {
     if (it.type === 'door') { const s = doorSize(it); out.push({ roles: ['wall'], x: it.x, y: it.y, yaw: it.yaw, h: [s.w / 2, DOOR.depth / 2], z: [it.z - 1, it.z + s.h] }); }
     if (it.type === 'opening') out.push({ roles: ['wall', 'floor', 'ceil'], x: it.x, y: it.y, yaw: it.yaw, h: [it.w / 2, it.d / 2], z: [it.z, it.z + it.h] });
     // Stairs open the ceiling and floor above them. The lowest steps have enough headroom anyway.
+    if (it.type === 'prop' && it.as === 'stairs' && it.cut && it.flights?.length && !it.pitch && !it.roll) {      // over all flights and what lies between them
+      const xs = [], ys = [], zs = []; for (const [a, b, c, d, e, f, wide] of it.flights) { const h = wide / 2, along = Math.abs(d - a) > Math.abs(e - b); for (const s of [-1, 1]) { xs.push(a + (along ? 0 : s * h), d + (along ? 0 : s * h)); ys.push(b + (along ? s * h : 0), e + (along ? s * h : 0)); } zs.push(c, f); }
+      const lo = [xs, ys, zs].map(l => Math.min(...l)), hi = [xs, ys, zs].map(l => Math.max(...l)), [x, y] = rot((lo[0] + hi[0]) / 2 * it.sx, (lo[1] + hi[1]) / 2 * it.sy, it.yaw || 0);
+      out.push({ roles: ['floor', 'ceil'], x: it.x + x, y: it.y + y, yaw: it.yaw || 0, h: [(hi[0] - lo[0]) / 2 * it.sx, (hi[1] - lo[1]) / 2 * it.sy], z: [it.z + (lo[2] + (hi[2] - lo[2]) * .4) * it.sz, it.z + hi[2] * it.sz + 1] });
+    }
     if (it.type === 'stairs' && it.cut) out.push({ roles: ['floor', 'ceil'], x: it.x, y: it.y, yaw: it.yaw, h: [it.w / 2, it.d / 2], z: [it.z + it.h * .4, it.z + it.h + 1] });
   }
   return out;
@@ -283,7 +297,7 @@ const inside = (b, x, y, m = 0) => { const [lx, ly] = rot(x - b.c[0], y - b.c[1]
 export function route(items, enemy, boxes = solids(items)) {
   const points = items.filter(i => i.type === 'point' && i.of === enemy.id); if (!points.length) return null;
   const free = (x, y, z) => boxes.some(b => b.role !== 'wall' && b.role !== 'ceil' && inside(b, x, y) && Math.abs(b.c[2] + b.h[2] - z) < 8) && !boxes.some(b => inside(b, x, y, 34) && b.c[2] + b.h[2] > z + 30 && b.c[2] - b.h[2] < z + 175);
-  const ends = items.filter(i => i.type === 'stairs').map(s => [-1, 1].map(k => {
+  const ends = climbs(items).map(s => [-1, 1].map(k => {
     const z = k < 0 ? s.z : s.z + s.h, at = d => { const [x, y] = rot(k * (s.w / 2 + d), 0, s.yaw || 0); return { x: s.x + x, y: s.y + y, z, stairs: s.id }; };
     return [70, 50, 40, 20].map(at).find(p => free(p.x, p.y, p.z)) || at(40);
   }));
@@ -309,7 +323,7 @@ export function standing(items, g, sizeOf = () => null, boxes = solids(items), g
   const k = GOALS[g.kind]; if (!k.at && g.kind !== 'Extract') return g;
   const at = k.at ? goalSpot(g) : { x: g.x, y: g.y, z: g.z + 60, r: g.r || 200 }, far = k.at ? at.r + USE_REACH : at.r * .6;
   const near = boxes.filter(b => Math.hypot(b.c[0] - at.x, b.c[1] - at.y) < Math.hypot(b.h[0], b.h[1]) + far + 60), walls = near.filter(b => b.role === 'wall');
-  const solid = o => o.type === 'goal' ? GOALS[o.kind]?.solid ? GOALS[o.kind].size : null : o.type === 'prop' && !o.pitch && !o.roll ? sizeOf(o) : null;
+  const solid = o => o.type === 'goal' ? GOALS[o.kind]?.solid ? GOALS[o.kind].size : null : o.type === 'prop' && !o.pitch && !o.roll && o.as !== 'stairs' ? sizeOf(o) : null;
   const things = items.filter(o => o.z < at.z + 150 && Math.abs(o.x - at.x) < 1500 && Math.abs(o.y - at.y) < 1500).map(o => ({ o, size: solid(o) })).filter(t => t.size);
   for (let d = far; d > 0; d -= 12) for (let a = 0; a < 360; a += 10) {
     const [dx, dy] = rot(d, 0, (g.yaw || 0) + a), x = at.x + dx, y = at.y + dy;
@@ -347,13 +361,13 @@ export function problems(map, sizeOf = () => null, ground = () => null) {
     if (!onFloor(s)) say(`${who} is not standing on a floor.`, s.id);
     else if (boxes.some(b => inside(b, s.x, s.y, 30) && b.c[2] + b.h[2] > s.z + 30 && b.c[2] - b.h[2] < s.z + 175)) say(`${who} is stuck in a wall or block.`, s.id);
   }
-  const bulk = o => o.type === 'goal' ? GOALS[o.kind]?.solid ? GOALS[o.kind].size : null : o.type === 'prop' && !o.pitch && !o.roll ? sizeOf(o) : null;
+  const bulk = o => o.type === 'goal' ? GOALS[o.kind]?.solid ? GOALS[o.kind].size : null : o.type === 'prop' && !o.pitch && !o.roll && !o.as ? sizeOf(o) : null;
   if (!map.stock) for (const s of [...players, ...enemies]) for (const o of items) {
     const size = bulk(o); if (!size || size[2] < 30 || o.z > s.z + 170 || o.z + size[2] < s.z + 30) continue;
     const [x, y] = rot(s.x - o.x, s.y - o.y, -(o.yaw || 0));
     if (Math.abs(x) < size[0] / 2 + 34 && Math.abs(y) < size[1] / 2 + 34) say(`${s.type === 'player' ? 'A player' : 'An enemy'} spawn touches an object and may end up standing on it. Move it a little.`, s.id, false);
   }
-  for (const r of routes(items)) if (r.lost) say('A route changes storey without stairs that lead there. The enemy will stop. Stairs from the Objects list do not count: put a route point at their foot and one at the top.', r.lost, false);
+  for (const r of routes(items)) if (r.lost) say('A route changes storey without stairs that lead there. The enemy will stop. Stairs from the Objects list only count when they are set to work as stairs (Works as).', r.lost, false);
   for (const q of items.filter(i => i.type === 'point')) {
     if (!onFloor(q)) say('A route point is not on a floor.', q.id);
     else if (boxes.some(b => inside(b, q.x, q.y, 34) && b.c[2] + b.h[2] > q.z + 30 && b.c[2] - b.h[2] < q.z + 175)
@@ -391,5 +405,5 @@ export function problems(map, sizeOf = () => null, ground = () => null) {
 // Everything the exporter needs, already worked out.
 export function compile(map) {
   const k = SKIES[map.sky];
-  return { ...map, items: map.items.map(i => i.type === 'door' && !slides(i) ? { ...i, drop: doorDrop(map, i) } : i), mission: mission(map), game: gameUrl(map), sky: k ? { key: map.sky, dome: k.dome, material: k.material, light: k.sun.slice(0, 2), sun: map.sun === false ? null : k.sun } : null, doorTypes: Object.fromEntries(Object.entries(DOORS).filter(([, d]) => !d.slide)), slideDoors: slideDoors(map.items), routes: routes(map.items), ramps: map.items.filter(i => i.type === 'stairs').map(i => !!ramp(i)), breaks: map.items.filter(i => i.type === 'prop').map((it, n) => breakable(it) ? { n, kit: BREAKS[it.model] || null, damage: toughness(it) } : null).filter(Boolean), breakKits: BREAKS, weapons: map.items.filter(i => i.type === 'enemy').map((e, n) => ({ n, loadout: WEAPONS[e.weapon] && loadout(e.weapon) })).filter(w => w.loadout), solids: solids(map.items), lights: lights(map.items) };
+  return { ...map, items: map.items.map(i => i.type === 'door' && !slides(i) ? { ...i, drop: doorDrop(map, i) } : i), mission: mission(map), game: gameUrl(map), sky: k ? { key: map.sky, dome: k.dome, material: k.material, light: k.sun.slice(0, 2), sun: map.sun === false ? null : k.sun } : null, doorTypes: Object.fromEntries(Object.entries(DOORS).filter(([, d]) => !d.slide)), slideDoors: slideDoors(map.items), routes: routes(map.items), climbs: climbs(map.items).map(({ x, y, z, w, d, h, yaw, n, prop }) => ({ x, y, z, w, d, h, yaw: yaw || 0, n: stairSteps({ h, n }), prop: !!prop, ramp: !!ramp({ w, h, n }) })), breaks: map.items.filter(i => i.type === 'prop').map((it, n) => breakable(it) ? { n, kit: BREAKS[it.model] || null, damage: toughness(it) } : null).filter(Boolean), breakKits: BREAKS, weapons: map.items.filter(i => i.type === 'enemy').map((e, n) => ({ n, loadout: WEAPONS[e.weapon] && loadout(e.weapon) })).filter(w => w.loadout), solids: solids(map.items), lights: lights(map.items) };
 }

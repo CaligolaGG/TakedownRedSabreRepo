@@ -385,7 +385,7 @@ simulated function bool Tasks(out array<string> Texts, out array<int> Done)
 	for (i = 0; i < L.Length; i++)
 	{
 		Did = int(Bit(L[i], 1)); All = int(Bit(L[i], 2)); S = Task(Bit(L[i], 0), All);
-		if (All > 1) S = S $ " (" $ Did $ " of " $ All $ ")";
+		if (All > 1 && Bit(L[i], 0) != "Extract") S = S $ " (" $ Did $ " of " $ All $ ")";
 		Texts.AddItem(S); Done.AddItem(Did >= All ? 1 : 0);
 	}
 	return true;
@@ -407,7 +407,7 @@ simulated static function string Task(string Kind, int N)
 		case "Papers": return b ? "Take" @ N @ "folders of documents" : "Take the documents";
 		case "Hostage": return b ? "Free" @ N @ "hostages" : "Free the hostage";
 		case "Kill": return "Eliminate all enemies";
-		case "Extract": return "Then go to the extraction zone";
+		case "Extract": return b ? "Then go to one of the" @ N @ "extraction zones" : "Then go to the extraction zone";
 	}
 	return Kind;
 }

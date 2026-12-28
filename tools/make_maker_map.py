@@ -304,7 +304,7 @@ def stair_helpers(n, it, ramp):
     """The invisible ramp over the steps, on which everybody walks (ramp() in geometry.js; bullets, grenades' owners and bodies don't notice it), and guards along
     the sides and the back of the stair hole, which exist only while the editor works out where enemies can walk. Without them the walkway is a patchwork that
     enemies leave at the sides or get stuck on. Stairs that are too steep for a ramp get it for the walkways only. -> (names of the temporary ones, text)"""
-    w, d, h = it['w'], it['d'], it['h']; run = w / max(2, math.ceil(h / 16)); G, UP, FREE = 8, 60, 40        # steps as in geometry.js
+    w, d, h = it['w'], it['d'], it['h']; run = w / it.get('n', max(2, math.ceil(h / 16))); G, UP, FREE = 8, 60, 40        # steps as in geometry.js
     box = lambda x0, x1, z0, z1: [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
     shapes = [([(-w / 2 - run, 0), (w / 2, 0), (w / 2, h), (w / 2 - run, h)], -d / 2, d / 2),
               (box(-w / 2, w / 2 - FREE, 0, h + UP), -d / 2 - G, -d / 2), (box(-w / 2, w / 2 - FREE, 0, h + UP), d / 2, d / 2 + G),
@@ -312,6 +312,7 @@ def stair_helpers(n, it, ramp):
     v = lambda q: ','.join('%+013.6f' % x for x in q)
     cross = lambda a, b: [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
     unit = lambda a: [x / math.hypot(*a) for x in a]
+    if it.get('prop'): shapes.pop()                          # an object that works as stairs has no hole that needs a guard at its back
     names, L = [], []
     for k, (side, y0, y1) in enumerate(shapes):
         at = lambda q, y: (*spin(q[0], y, it['yaw']), q[1]); stays = ramp and k == 0; name = ('StairRamp%d_%d' if stays else 'StairHelp%d_%d') % (n, k)
@@ -335,7 +336,7 @@ def cover_points(solids, props, lib, avoid):
     things = [dict(b, z=b['c'][2] - b['h'][2]) for b in solids if b['role'] == 'block']
     for it in props:
         i = lib[it['model']]; h = [(i['hi'][k] - i['lo'][k]) * it['s' + 'xyz'[k]] / 2 for k in range(3)]
-        if i['solid'] != 'none' and not it['pitch'] and not it['roll']:
+        if i['solid'] != 'none' and not it['pitch'] and not it['roll'] and not it.get('as'):
             things.append(dict(c=[it['x'], it['y'], it['z'] + h[2]], h=h, yaw=it['yaw'], z=it['z'], role='prop'))
     out = []
     for t in things:
@@ -414,8 +415,9 @@ def make_t3d(data, lib, own={}):
     for n, b in enumerate(solids):
         L += brush('Piece%d' % n, b)
     helpers = []
-    for n, it in enumerate(of('stairs')):
-        names, text = stair_helpers(n, it, data.get('ramps', [True] * 999)[n]); helpers += names; L += text
+    old = [dict(it, ramp=r) for it, r in zip(of('stairs'), data.get('ramps', [True] * 999))]      # files made before 28 Dec 2026
+    for n, it in enumerate(data.get('climbs', old)):
+        names, text = stair_helpers(n, it, it['ramp']); helpers += names; L += text
     weak = {b[0]: b for b in breaks.plan(data, lib)}
     for n, it in enumerate(props):
         L += static_mesh(('Break_%d' if n in weak else 'Thing%d') % n, it, lib[it['model']], own, n in weak)

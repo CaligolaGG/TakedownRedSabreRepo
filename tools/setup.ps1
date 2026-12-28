@@ -88,7 +88,7 @@ try {
     if (-not (Done 'models3')) { Invoke-Python "$root\tools\substitute.py" | Select-Object -Last 1; Set-Done 'models3' }      # the number goes up when older copies need it again
 
     "`n4. Taking models and pictures out of the game for the map maker"
-    if (Done 'assets3') { '   already done' } else { Invoke-Python "$root\tools\export_assets.py" | Select-Object -First 1; Set-Done 'assets3' }
+    if (Done 'assets4') { '   already done' } else { Invoke-Python "$root\tools\export_assets.py" | Select-Object -First 1; Set-Done 'assets4' }
     if (Done 'stock-maps2') { '   game maps: already done' } else { Invoke-Python "$root\tools\stock_maps.py" | Out-Null; Set-Done 'stock-maps2'; "   the game's own maps can be opened in the map maker" }
     Invoke-Python "$root\tools\draft_skies.py"
 
@@ -100,6 +100,7 @@ try {
             Tee-Object "$work\setup\editor.txt" | Select-String '^(SAVED|NOT SAVED|ERROR)' | ForEach-Object { "   $($_.Line)" }
         if (-not (Test-Path "$maps\TDX_TemplateCoop.umap")) { throw "The level editor did not do its job. Start it once from Steam: Steam then installs what it needs. Then start the same file again. Details: $work\setup\editor.txt" }
     }
+    if (Test-Path "$root\editor\TakedownGame\Content\TDXModels.upk") { '   our own models: already done' } else { & "$root\tools\build-models.ps1" | Out-Null; '   our own models (bed, car...) are in the map maker' }
     Set-EditorSettings
     Invoke-Python "$root\tools\menu.py"
     Set-Content $ready $me

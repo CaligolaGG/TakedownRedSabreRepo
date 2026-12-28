@@ -52,14 +52,22 @@ What is different from the original:
 | **Floor or platform** | Drag a rectangle. |
 | **Door** | Click on a wall. Pick one of 13 looks on the right: 10 hinged, 3 sliding. |
 | **Opening** | Doorway, window or hole in the floor. For a window, raise it and make it less tall. |
-| **Stairs** | Click. They go one storey up and cut the hole in the floor above. You walk on them smoothly, like on a ramp. Stairs steeper than 45 degrees feel like steps. |
+| **Stairs** | Click. They go one storey up and cut the hole in the floor above. You walk on them smoothly, like on a ramp. Stairs steeper than 45 degrees feel like steps. **Open underneath** leaves out everything below the steps, like a fire escape. |
 | **Cover block** | Click, then resize it. |
 | **Light** | Extra light. Rooms already have their own. |
 | **Editor flag** | Click. A note for yourself, with a name and a description on the right. It is not in the game. Pick it in **Flags** at the top and the camera goes there. |
 
 Click a room, wall or block to change its surfaces on the right. A cover block can also be **Invisible**: nobody sees it, and nobody can pass it.
 
-**Objects** has over 1,100 things from the game's maps. Search by name, or filter by group and source map. The doors, stairs and lamps in there are only decoration: use the tools above for working ones.
+**Objects** has over 1,100 things from the game's maps, and 16 we made ourselves (group **Hotel**, and the car under **Vehicles**). Search by name, or filter by group and source map. The doors and lamps in there are only decoration: use the tools above for working ones. Stairs can be made to work, see below.
+
+### Objects that work as a floor or as stairs
+
+Click an object and choose under **Works as**. It also works with several objects selected.
+
+- **Floor:** for platforms, landings and the like. Spawns, route points and other things can stand on it without warnings.
+- **Stairs:** for the game's own stairs. You walk on them smoothly, enemy routes use them, and they cut the floor above (switch that off with **Cut above**). It works for 21 stair models with straight flights, also with a landing in between. For others, only **Floor** can be chosen.
+- Stretch the stairs so that their last step is level with the floor above.
 
 ### Things that break
 
@@ -117,7 +125,7 @@ Without a route, an enemy stands still until it sees or hears someone.
 - The enemy walks there and back. With two or more points you can tick **In a loop**.
 - **Wait** is the pause at each stop, also at the foot and the top of stairs.
 - Drag or delete single points, or use **Remove route**.
-- Stairs from the Objects list are not recognized. Put one point at their foot and one at the top (not tested).
+- Stairs from the Objects list are only used when they are set to work as stairs.
 
 ## Objectives
 
@@ -132,13 +140,13 @@ Like the missions of the game: bombs to disarm, servers to hack and more. They a
 | **Satellite terminal** | Hold `Space` at its keyboard, 4 seconds |
 | **Briefcase**, **Documents** | Hold `Space` for a second to take them |
 | **Hostage** | Hold `Space` for 2 seconds to free them. If a hostage dies, the mission fails. |
-| **Extraction zone** | At the end, everyone who is alive goes there. With several, each match uses one of them. It doesn't have to be marked in the room: the game shows an arrow when it's time. |
+| **Extraction zone** | At the end, everyone who is alive goes there. With several, each match uses one of them, or as many as you enter: then every one of them will do. It doesn't have to be marked in the room: the game shows an arrow when it's time. |
 
 ### A different mission every time
 
 This works for every kind: bombs, servers, hard drives, control panels, satellite terminals, briefcases, documents, hostages and extraction zones.
 
-Place more than you need and let each match pick some of them. Under **How many appear**, enter a number for each kind, for example 2 of 5 bombs and 1 of 3 hostages. Empty means all. Of several extraction zones, each match always uses one.
+Place more than you need and let each match pick some of them. Under **How many appear**, enter a number for each kind, for example 2 of 5 bombs and 1 of 3 hostages. Empty means all. Of several extraction zones, each match uses one. Enter a higher number to have more of them at the same time: the team can go to any of them, even split up.
 
 - The pick is new every time the map starts. The number is always the same, the places change.
 - Objectives that are not picked are not there at all: no model, no arrow, nothing to do. The same goes for all objectives when the map is played as Tango Hunt.
@@ -197,6 +205,7 @@ Choose it at the bottom of the **Map** tab. You see it through windows and openi
 | `Space`+`S` | In 3D: camera down; with `Shift` faster |
 | Arrow keys | Move the selected thing a little; with `Shift` very little |
 | `G`, `T`, `B` | Move, rotate, resize |
+| `Ctrl` while resizing | Only the side you pull moves, and it stops at the **Snap** grid. The opposite side stays where it is. |
 | `F` | Zoom to the selection |
 | `H` | Go to the player spawn; again for the next one |
 | `P` | In 3D: turn the camera around the view or around the selection |

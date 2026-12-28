@@ -293,6 +293,26 @@ gizmo.addEventListener('dragging-changed', e => {
   if (e.value) { begin(); dragging = { kind: 'gizmo', start: { ...it }, list: together().map(i => ({ ...i })), c: pivot() }; oTop.enabled = oPersp.enabled = false; }
   else { dragging = null; oTop.enabled = ui.view === '2d'; oPersp.enabled = ui.view === '3d'; commit(); }
 });
+// With Ctrl only the side that was grabbed moves: it follows the mouse and stops at the grid, the opposite side stays where it is.
+function oneSide(it, s) {
+  const prop = it.type === 'prop', info = prop && lib.models.get(it.model); if (prop && !info) return;
+  const real = prop ? S.dims(info) : null, size = prop ? [s.sx ?? 1, s.sy ?? 1, s.sz ?? 1].map((k, i) => k * real[i]) : [s.w, s.d, s.h], back = handle.quaternion.clone().invert();
+  const from = gizmo.pointStart.clone().applyQuaternion(back), to = gizmo.pointEnd.clone().applyQuaternion(back), at = V(s.x, s.y, s.z); Object.assign(it, s);
+  for (const [name, k] of [['x', 0], ['z', 1], ['y', 2]]) {                 // the handle's axes, and which size they stand for
+    if (!gizmo.axis?.includes(name.toUpperCase()) || k === 2 && it.type === 'floor' || real && real[k] < 1) continue;
+    const side = from[name] < 0 ? -1 : 1, dir = new THREE.Vector3(+(name === 'x'), +(name === 'y'), +(name === 'z')).applyQuaternion(handle.quaternion), up = k === 2;
+    const main = ['x', 'y', 'z'].find(a => Math.abs(dir[a]) > .999), grid = up ? 8 : ui.snap, reach = up ? (side > 0 ? size[k] : 0) : size[k] / 2;       // from the origin to that side
+    let grow = (to[name] - from[name]) * side;
+    if (main) { const way = Math.sign(dir[main]) * side, edge = V(s.x, s.y, s.z)[main] + way * reach; grow = (Math.round((edge + way * grow) / grid) * grid - edge) * way; }       // the side itself lands on the grid
+    else grow = Math.round(grow / 8) * 8;
+    let now = size[k] + grow; if (real) now = clamp(now, real[k] * .1, real[k] * 10); else now = Math.max(8, now); now = tidy(now); grow = now - size[k];
+    if (real) it[['sx', 'sy', 'sz'][k]] = Math.round(now / real[k] * 1e4) / 1e4; else it[['w', 'd', 'h'][k]] = now;
+    at.addScaledVector(dir, up ? (side < 0 ? -grow : 0) : side * grow / 2);
+  }
+  it.x = tidy(at.x); it.y = tidy(at.z); it.z = tidy(at.y);
+}
+let ctrl = false; for (const t of ['pointerdown', 'pointermove', 'keydown', 'keyup']) addEventListener(t, e => {       // pressing or letting go in the middle of a drag counts at once
+  const was = ctrl; ctrl = e.ctrlKey || e.metaKey; if (was !== ctrl && dragging?.kind === 'gizmo' && gizmo.mode === 'scale' && e.type.startsWith('key')) gizmo.dispatchEvent({ type: 'objectChange' }); }, true);
 gizmo.addEventListener('objectChange', () => {
   const it = sel(), s = dragging?.start; if (!it || !s) return;
   if (dragging.list.length > 1 && gizmo.mode !== 'scale') {        // a group moves and turns as one piece
@@ -305,8 +325,9 @@ gizmo.addEventListener('objectChange', () => {
   } else if (gizmo.mode === 'rotate') {
     const a = S.angles(handle.quaternion), q = v => ui.snap > 1 ? Math.round(v / 15) * 15 % 360 : v;
     it.yaw = q(a.yaw); if (it.type === 'prop') { it.pitch = q(a.pitch); it.roll = q(a.roll); }
-  } else {
-    const k = handle.scale;
+  } else if (ctrl && gizmo.axis !== 'XYZ') oneSide(it, s);
+  else {
+    const k = handle.scale; Object.assign(it, { x: s.x, y: s.y, z: s.z });
     if (it.type === 'prop') { const r = v => clamp(Math.round(v * 20) / 20, .1, 10); it.sx = r((s.sx ?? 1) * k.x); it.sy = r((s.sy ?? 1) * k.z); it.sz = r((s.sz ?? 1) * k.y); }
     else { const r = v => Math.max(8, Math.round(v / 8) * 8); it.w = r(s.w * k.x); it.d = r(s.d * k.z); if (it.type !== 'floor') it.h = r(s.h * k.y); }
   }
@@ -342,12 +363,12 @@ function roomy(it) {
   if (!G.slideRoom(boxes, it) && G.slideRoom(boxes, other)) it.yaw = other.yaw; return it;
 }
 function wallSpot(x, y, z, skip) { const s = G.snapToWall(map.items, x, y, z, 90, skip); return s && { x: Math.round(s.x * 10) / 10, y: Math.round(s.y * 10) / 10, yaw: s.yaw }; }
-function restZ(p, it) {                      // things land on what is under the cursor, spawns and pieces on the storey
+function restZ(p, it) {                      // things land on what is under the cursor; in the top view spawns and pieces on the storey
   const small = it.type === 'goal' && !G.GOALS[it.kind].floor;      // bombs, papers and so on also go on tables
-  if (it.type !== 'prop' && !small) return base();
+  if (it.type !== 'prop' && !small) return p.z;
   const m = lib.models.get(it.model);
-  if (m && (m.group === 'Lights' || /ceil|clg|sprinkler/i.test(m.id)) && S.dims(m)[2] < 130) return base() + G.HEIGHT - Math.round(S.dims(m)[2]);
-  const hit = pick(); return hit && hit.point.y >= base() - 1 && hit.point.y < base() + 200 ? Math.round(hit.point.y) : base();
+  if (m && (m.group === 'Lights' || /ceil|clg|sprinkler/i.test(m.id)) && S.dims(m)[2] < 130) return p.z + G.HEIGHT - Math.round(S.dims(m)[2]);
+  if (ui.view !== '2d') return p.z; const hit = pick(); return hit && hit.point.y >= base() - 1 && hit.point.y < base() + 200 ? Math.round(hit.point.y) : base();
 }
 const solidSize = it => { const m = lib.models.get(it.model); if (m && map.stock && Math.max(...S.dims(m).slice(0, 2)) > 200) return null; return m && m.solid !== 'none' ? S.dims(m).map((v, k) => v * it['s' + 'xyz'[k]]) : null; };
 let placeYaw = 0, tool = null;               // tool: {make, draw}
@@ -360,17 +381,50 @@ function hint(t) {
   $('hint').textContent = t || (tool ? tool.group ? `Click to place the copy (${tool.group.length} things). R turns it. Esc to stop.` : tool.draw ? `${KINDS[tool.key].help} on the grid. Esc to stop.` : 'Click to place. R turns it, Shift+R by 15°. Esc to stop.'
     : ui.view === '2d' ? 'Click selects, drag moves. Drag a rectangle or Shift-click for several. Right mouse pans, wheel zooms.' : 'Click to select, drag to move. Right mouse turns the view, middle pans, wheel zooms.');
 }
+// The first solid surface under the mouse (or along another ray): the thing, the point, which way it faces, and what part of a room it is.
+const SOLID = ['room', 'wall', 'floor', 'block', 'stairs', 'prop'];
+function surface(leave, by = ray) {
+  if (by === ray) content.updateMatrixWorld();
+  for (const hit of by.intersectObjects(content.children, true)) {
+    let o = hit.object, ok = !!hit.face && o.userData.role !== 'mark'; for (let p = o; p; p = p.parent) { if (!p.visible) ok = false; if (p.userData.id) o = p; }
+    const it = ok && item(o.userData.id); if (!it || !SOLID.includes(it.type) || it.thru || it.type === 'prop' && lib.models.get(it.model)?.solid === 'none' || leave(it) || renderer.clippingPlanes.length && hit.point.y > cutAt() + 60) continue;
+    const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld); if (n.dot(by.ray.direction) > 0) n.negate();
+    return { it, p: hit.point, n, role: hit.object.userData.role };
+  }
+}
+// Where a new thing goes, after aim(). In 3D that is what the mouse points at: on top of it, or on the floor in front of it. The top view keeps to the chosen storey
+// and the objects that work as a floor. People and stairs don't go on furniture. -> {x, y, z, hit}
+const NOT_ON_THINGS = ['player', 'enemy', 'point', 'stairs', 'room', 'wall', 'opening', 'door'], downward = new THREE.Raycaster();
+function spot(type) {
+  const flat = ui.view === '2d', leave = i => i.type === 'prop' && !i.as && (flat || NOT_ON_THINGS.includes(type)), hit = surface(leave), g = ground(base());
+  const level = z => { const l = G.levelBase(map, G.levelOf(map, z)); return Math.abs(z - l) < 8 ? l : Math.round(z); };       // thin layers on a floor don't lift a new room
+  if (flat) return g && { ...g, z: hit?.it.as && hit.n.y > .6 && hit.p.y > base() - 60 && hit.p.y < base() + G.STOREY - 40 ? Math.round(hit.p.y) : base() };
+  if (!hit) return g && { ...g, z: base() };
+  if (hit.n.y > .6) return { x: hit.p.x, y: hit.p.z, z: level(hit.p.y), hit };
+  const q = hit.p.clone().addScaledVector(hit.n, 10); downward.set(q, new THREE.Vector3(0, -1, 0)); const under = surface(leave, downward);
+  return { x: q.x, y: q.z, z: under && under.n.y > .6 ? level(under.p.y) : base(), hit };
+}
+// A door or an opening in the wall that the mouse points at. An opening follows the mouse up the wall; near the floor it becomes a doorway.
+function inWall(it, at) {
+  const { it: w, p, role } = at.hit || {}; if (ui.view === '2d' || role !== 'wall') return false;
+  const s = wallSpot(p.x, p.z, w.z); if (!s) return false; Object.assign(it, s, { z: w.z });
+  if (it.type === 'opening') { const step = Math.min(ui.snap, 16), z = clamp(Math.round((p.y - w.z - it.h / 2) / step) * step, 0, Math.max(0, w.h - it.h)); it.z = w.z + (z < 40 ? 0 : z); }
+  return true;
+}
 function candidate(e) {
-  aim(e); const p = ground(base()); if (!p || !tool) return null;
-  const it = { ...tool.make(), x: snapV(p.x), y: snapV(p.y), z: 0 };
+  if (!tool) return null; aim(e); const it = { ...tool.make(), z: 0 }, p = spot(it.type); if (!p) return null; it.x = snapV(p.x); it.y = snapV(p.y);
   if (it.type === 'prop' || it.type === 'goal' && !G.GOALS[it.kind].floor) { const s = Math.min(ui.snap, 16); it.x = Math.round(p.x / s) * s; it.y = Math.round(p.y / s) * s; }
-  it.z = restZ(p, it) + (it.dz || 0); delete it.dz; if ('yaw' in it) it.yaw = (it.yaw + placeYaw) % 360;
-  if (it.type === 'door' || it.type === 'opening') { const w = wallSpot(p.x, p.y, it.z); if (w) roomy(Object.assign(it, w)); else if (it.type === 'door' && !map.stock) return null; }
+  if (it.type === 'prop' && p.hit && Math.abs(p.hit.n.y) < .4 && lib.models.has(it.model)) {       // flat things hang where the mouse points at a wall
+    const d = S.dims(lib.models.get(it.model)), thin = Math.min(d[0], d[1]); if (thin < 30 && d[2] < 200) { it.x = tidy(p.hit.p.x + p.hit.n.x * (thin / 2 + 1)); it.y = tidy(p.hit.p.z + p.hit.n.z * (thin / 2 + 1)); p.hang = Math.round(p.hit.p.y); }
+  }
+  it.z = (p.hang ?? restZ(p, it)) + (it.dz || 0); delete it.dz; if ('yaw' in it) it.yaw = (it.yaw + placeYaw) % 360;
+  if ((it.type === 'door' || it.type === 'opening') && inWall(it, p)) roomy(it);
+  else if (it.type === 'door' || it.type === 'opening') { const w = wallSpot(p.x, p.y, it.z); if (w) roomy(Object.assign(it, w)); else if (it.type === 'door' && !map.stock) return null; }
   return it;
 }
 function groupAt(e) {                         // where the copied group would land
-  aim(e); const p = ground(base()); if (!p) return null; const at = { x: snapV(p.x), y: snapV(p.y) }, l = tool.group.map(i => ({ ...i }));
-  turn(l, placeYaw, { x: 0, y: 0 }); for (const i of l) { i.x = tidy(i.x + at.x); i.y = tidy(i.y + at.y); i.z += base(); } return l;
+  aim(e); const p = spot('block'); if (!p) return null; const at = { x: snapV(p.x), y: snapV(p.y) }, l = tool.group.map(i => ({ ...i }));
+  turn(l, placeYaw, { x: 0, y: 0 }); for (const i of l) { i.x = tidy(i.x + at.x); i.y = tidy(i.y + at.y); i.z += p.z; } return l;
 }
 // Copies that would put a second door or opening on top of an existing one are left out, for example in a shared wall.
 const fresh = l => l.filter(i => !(i.type === 'door' || i.type === 'opening') || !map.items.some(o => o.type === i.type && Math.abs(o.z - i.z) < 40 && Math.hypot(o.x - i.x, o.y - i.y) < 40));
@@ -379,8 +433,8 @@ function addCopies(l) {                       // `was` is the number of the orig
   for (const c of n) if (c.type === 'point') c.of = ids.get(c.of);
   map.items.push(...n); return n;
 }
-function shape(a, b) {                       // the piece drawn between two points
-  const it = tool.make(); it.z = base();
+function shape(a, b, z) {                    // the piece drawn between two points
+  const it = tool.make(); it.z = z;
   if (tool.draw === 'line') {
     const dx = b.x - a.x, dy = b.y - a.y; it.w = Math.hypot(dx, dy); it.yaw = (Math.round(Math.atan2(dy, dx) * 180 / Math.PI * 10) / 10 + 360) % 360; if (it.w < 16) return null;
   } else { it.w = Math.abs(b.x - a.x); it.d = Math.abs(b.y - a.y); if (it.w < 32 || it.d < 32) return null; }
@@ -394,17 +448,23 @@ function showGhost(it) {
 function ghostOf(it, k) {
   if (it.type === 'prop') { S.model(it.model).then(m => { if (!m || ghostKey !== k) return; const o = new THREE.Mesh(m.g, m.mats); o.matrixAutoUpdate = false; o.matrix.copy(S.matrix(it)); ghost.add(o); draw(); }); return; }
   if (['player', 'enemy', 'door', 'goal', 'flag'].includes(it.type)) { const o = it.type === 'flag' ? S.flag() : it.type === 'goal' ? goalObject(it) : it.type === 'door' ? doorObject(it.kind) : S.figure(it.type); o.position.copy(V(it.x, it.y, it.z)); o.rotation.y = -(it.yaw || 0) * Math.PI / 180; ghost.add(o); return; }
-  const hh = it.type === 'floor' ? 16 : it.h || 28, s = new THREE.LineSegments(edgeG, ghostM); s.scale.set(it.w || 28, hh, it.d || 28);
-  s.position.copy(V(it.x, it.y, it.z + (it.type === 'floor' ? -8 : it.type === 'light' ? 0 : hh / 2))); s.rotation.y = -(it.yaw || 0) * Math.PI / 180; ghost.add(s);
+  const box = (c, h, yaw, fill = true) => { for (const [G3, m, n] of fill ? [[cubeG, ghostF, 10], [edgeG, ghostM, 11]] : [[edgeG, ghostM, 11]]) {
+    const o = G3 === cubeG ? new THREE.Mesh(G3, m) : new THREE.LineSegments(G3, m); o.scale.set(h[0] * 2, h[2] * 2, h[1] * 2); o.position.copy(V(...c)); o.rotation.y = -(yaw || 0) * Math.PI / 180; o.renderOrder = n; ghost.add(o); } };
+  const hh = it.type === 'floor' ? 16 : it.h || 28, up = it.type === 'floor' ? -8 : it.type === 'light' ? 0 : hh / 2;
+  if (it.type !== 'stairs') return box([it.x, it.y, it.z + up], [(it.w || 28) / 2, (it.d || 28) / 2, hh / 2], it.yaw, it.type !== 'room');
+  for (const b of G.solids([it])) box(b.c, b.h, b.yaw);                   // step by step, with an arrow that points up
+  const a = it.w * .35, p = [[-a, 0], [a, 0], [a, 0], [a - 40, -30], [a, 0], [a - 40, 30]].flatMap(([x, y]) => { const [i, j] = G.rot(x, y, it.yaw || 0); return V(it.x + i, it.y + j, it.z + it.h + 2).toArray(); });
+  const arrow = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)), ghostM); arrow.renderOrder = 12; ghost.add(arrow);
 }
-const ghostM = new THREE.LineBasicMaterial({ color: 0xffc46b, depthTest: false });
+// Drawn last and over everything: without `transparent` the floors and walls would be painted on top of the preview.
+const ghostM = new THREE.LineBasicMaterial({ color: 0xffc46b, depthTest: false, depthWrite: false, transparent: true }), ghostF = new THREE.MeshBasicMaterial({ color: 0xffc46b, depthTest: false, depthWrite: false, transparent: true, opacity: .16 });
 
 canvas.addEventListener('pointerdown', e => {
   canvas.focus(); if (e.button !== 0 || gizmo.axis && gizmo.object) return;
   aim(e);
   if (tool) {
     if (tool.group) { const l = groupAt(e); if (l) edit(() => addCopies(l)); }
-    else if (tool.draw) { const p = ground(base()); if (p) dragging = { kind: 'draw', a: { x: snapV(p.x), y: snapV(p.y) } }; }
+    else if (tool.draw) { const p = spot(tool.key); if (p) dragging = { kind: 'draw', z: p.z, a: { x: snapV(p.x), y: snapV(p.y) } }; }
     else { const it = candidate(e); if (it) { edit(() => { it.id = nextId++; map.items.push(it); }); selected = null; mark(); } else hint('A door needs a wall: point at one.'); }
     canvas.setPointerCapture(e.pointerId); return;
   }
@@ -423,9 +483,9 @@ canvas.addEventListener('pointerdown', e => {
 canvas.addEventListener('pointermove', e => {
   if (dragging?.kind === 'gizmo') return;
   if (dragging?.kind === 'draw') {
-    aim(e); const p = ground(base()); if (!p) return; const b = { x: snapV(p.x), y: snapV(p.y) };
+    aim(e); const p = ground(dragging.z); if (!p) return; const b = { x: snapV(p.x), y: snapV(p.y) };
     if (tool.draw === 'line' && !e.shiftKey) Math.abs(b.x - dragging.a.x) > Math.abs(b.y - dragging.a.y) ? b.y = dragging.a.y : b.x = dragging.a.x;
-    dragging.it = shape(dragging.a, b); showGhost(dragging.it); if (dragging.it) hint(tool.draw === 'line' ? `${Math.round(dragging.it.w)} long. Hold Shift for a slanted wall.` : `${dragging.it.w} × ${dragging.it.d}`); return;
+    dragging.it = shape(dragging.a, b, dragging.z); showGhost(dragging.it); if (dragging.it) hint(tool.draw === 'line' ? `${Math.round(dragging.it.w)} long. Hold Shift for a slanted wall.` : `${dragging.it.w} × ${dragging.it.d}`); return;
   }
   if (dragging?.kind === 'band') {
     if (!dragging.moved && Math.hypot(e.clientX - dragging.x, e.clientY - dragging.y) < 5) return;
@@ -647,7 +707,7 @@ function renderGoals(m) {
   const choice = (v, text) => h('label', { className: 'choice' }, h('input', { type: 'radio', name: 'win', checked: (map.win === 'objectives' ? 'objectives' : 'all') === v, disabled: !l.length, onchange: () => { if (v === 'objectives') map.win = v; else delete map.win; setDirty(true); renderMenu(); } }), h('span', { textContent: text }));
   const kinds = Object.keys(G.GOALS).filter(k => G.placed(map, k));
   m.append(...Object.keys(G.GOALS).map(k => toolButton('goal:' + k)), h('h4', { textContent: 'How many appear' }), ...kinds.map(k => appearField(k, `${G.GOALS[k].name} (${G.placed(map, k)} placed)`)),
-    h('p', { className: 'dim', textContent: 'Works for every kind: place more than you need and enter a number. Each match picks that many at random, the others are not there. Empty: all. Of several extraction zones, each match uses one.' }), h('h4', { textContent: 'The mission is won when' }),
+    h('p', { className: 'dim', textContent: 'Works for every kind: place more than you need and enter a number. Each match picks that many at random, the others are not there. Empty: all. Of several extraction zones, each match uses one, unless you enter more: then every one of them will do.' }), h('h4', { textContent: 'The mission is won when' }),
     choice('all', 'all objectives are done and all enemies are dead'), choice('objectives', 'all objectives are done, enemies may live'),
     h('p', { className: 'dim', textContent: !l.length ? 'No objectives yet: the mission is won when all enemies are dead.' : `${first.length} objective${first.length === 1 ? '' : 's'} placed.${zone ? ' After that, everyone goes to the extraction zone.' : ''}` }),
     h('h4', { textContent: 'Time limit' }), field('Minutes', h('input', { type: 'number', min: 1, max: 120, step: 1, placeholder: '60', value: map.time ?? '', onchange: e => { const v = Math.round(parseFloat(e.target.value)); if (v > 0) map.time = clamp(v, 1, 120); else delete map.time; setDirty(true); renderMenu(); } })),
@@ -690,7 +750,7 @@ function renderPanel() {
   if (!it) {
     const n = t => map.items.filter(i => i.type === t).length;
     p.append(h('h3', { textContent: 'Nothing selected' }), h('p', { className: 'dim', textContent: 'Click something in the map to change its position, rotation and size.' }), h('p', { className: 'dim', textContent: `${n('room')} rooms, ${n('door')} doors, ${n('prop')} objects, ${n('player')} player and ${n('enemy')} enemy spawns${n('goal') ? `, ${n('goal')} objectives` : ''}.` }),
-      h('h4', { textContent: 'Keys' }), h('p', { className: 'dim' }, 'Shift+click select several', h('br'), 'Drag a rectangle to select', h('br'), 'Ctrl+A everything on this storey', h('br'), 'R turn', h('br'), 'Ctrl+D duplicate', h('br'), 'Ctrl+C, X, V copy, cut, paste', h('br'), 'Delete remove', h('br'), 'Arrows nudge', h('br'), 'W A S D move the camera, Shift faster', h('br'), 'Q, E turn the camera (3D)', h('br'), 'Space+W, Space+S raise, lower it (3D)', h('br'), 'F zoom to selection', h('br'), 'H go to player spawn', h('br'), 'P turn camera around selection', h('br'), 'G, T, B move, rotate, resize')); return;
+      h('h4', { textContent: 'Keys' }), h('p', { className: 'dim' }, 'Shift+click select several', h('br'), 'Drag a rectangle to select', h('br'), 'Ctrl+A everything on this storey', h('br'), 'R turn', h('br'), 'Ctrl+D duplicate', h('br'), 'Ctrl+C, X, V copy, cut, paste', h('br'), 'Delete remove', h('br'), 'Arrows nudge', h('br'), 'W A S D move the camera, Shift faster', h('br'), 'Q, E turn the camera (3D)', h('br'), 'Space+W, Space+S raise, lower it (3D)', h('br'), 'F zoom to selection', h('br'), 'H go to player spawn', h('br'), 'P turn camera around selection', h('br'), 'G, T, B move, rotate, resize', h('br'), 'Ctrl while resizing: only that side')); return;
   }
   const acts = () => h('div', { className: 'row' }, h('button', { textContent: 'Duplicate', title: 'Ctrl+D', onclick: duplicate }), h('button', { textContent: 'Copy', title: 'Ctrl+C, then Ctrl+V to place it', onclick: () => { copy(); paste(); } }), h('button', { textContent: 'Delete', title: 'Delete', onclick: remove }));
   if (extra.size) {
@@ -701,7 +761,7 @@ function renderPanel() {
       h('div', { className: 'row' }, h('button', { textContent: 'Turn 90°', title: 'R', onclick: () => turnBy(90) })), acts());
     const doors = l.filter(i => i.type === 'door'); if (doors.length) p.append(h('h4', { textContent: `Look of the ${doors.length > 1 ? doors.length + ' doors' : 'door'}` }), doorPicker(null, k => setDoors(doors, k)));
     const armed = l.filter(i => i.type === 'enemy'); if (armed.length) p.append(h('h4', { textContent: `Weapon of the ${armed.length > 1 ? armed.length + ' enemies' : 'enemy'}` }), weaponPicker(armed.map(i => i.weapon || ''), k => setWeapons(armed, k)));
-    const things = l.filter(i => i.type === 'prop' && !i.thru && (lib.models.get(i.model)?.solid ?? 'none') !== 'none'); if (things.length) p.append(h('h4', { textContent: things.length > 1 ? `Destructible: ${things.length} objects` : 'Destructible: 1 object' }), ...breakFields(things)); return;
+    const things = l.filter(i => i.type === 'prop' && !i.thru && (lib.models.get(i.model)?.solid ?? 'none') !== 'none'); if (things.length) p.append(h('h4', { textContent: things.length > 1 ? `Destructible: ${things.length} objects` : 'Destructible: 1 object' }), ...breakFields(things)); worksAs(p, things); return;
   }
   const num = (label, k, o = {}) => field(label, h('input', { type: 'number', step: o.step || 8, value: Math.round((it[k] ?? 0) * 100) / 100, onchange: e => { const v = parseFloat(e.target.value); if (!Number.isFinite(v)) return renderPanel(); edit(() => { const now = clamp(v, o.min ?? -9000, o.max ?? 9000), l = together(); if (l.length > 1 && 'xyz'.includes(k)) { const d = now - it[k]; for (const i of l) i[k] = tidy(i[k] + d); } else if (l.length > 1 && k === 'yaw') turn(l, now - it.yaw, it); else it[k] = now; }); } }));
   const check = (label, k) => field(label, h('input', { type: 'checkbox', checked: !!it[k], onchange: e => edit(() => { it[k] = e.target.checked; }) }));
@@ -714,7 +774,7 @@ function renderPanel() {
       const d = S.dims(m);
       for (const [l, k, i] of [['Width', 'sx', 0], ['Depth', 'sy', 1], ['Height', 'sz', 2]]) p.append(field(l, h('input', { type: 'number', step: 4, min: 1, value: Math.round(d[i] * it[k]), onchange: e => { const v = parseFloat(e.target.value) / Math.max(d[i], .1); if (v > 0) edit(() => { it[k] = clamp(v, .05, 20); }); else renderPanel(); } })));
       p.append(field('Overall', h('input', { type: 'number', step: .1, min: .1, value: Math.round(it.sx * 100) / 100, onchange: e => { const v = parseFloat(e.target.value); if (v > 0) edit(() => { it.sx = it.sy = it.sz = clamp(v, .05, 20); }); else renderPanel(); } })), h('p', { className: 'dim', textContent: `From ${m.maps.join(', ')}. ${m.solid === 'none' ? 'You can walk through it.' : ''}` }));
-      if (m.solid !== 'none' && !it.thru) p.append(h('h4', { textContent: 'Destructible' }), ...breakFields([it]));
+      if (m.solid !== 'none' && !it.thru) { worksAs(p, [it]); if (!it.as) p.append(h('h4', { textContent: 'Destructible' }), ...breakFields([it])); }
     } else p.append(h('p', { textContent: 'This object is not in the library any more. Delete it before building.' }));
   }
   if (it.type === 'goal') {
@@ -739,7 +799,7 @@ function renderPanel() {
   if (it.type === 'flag') p.append(h('h4', { textContent: 'Flag' }), field('Name', h('input', { value: it.name, maxLength: 40, onchange: e => { const v = e.target.value.trim(); v ? edit(() => { it.name = v; }) : renderPanel(); } })), h('h4', { textContent: 'Description' }), h('textarea', { value: it.note || '', placeholder: 'Notes for yourself', 'aria-label': 'Description', onchange: e => edit(() => { it.note = e.target.value; }) }),
     h('p', { className: 'dim', textContent: 'Only for the editor: it is not in the game. The Flags list at the top jumps to it.' }));
   if (it.type === 'opening') p.append(h('p', { className: 'dim', textContent: 'For a window, raise its height position and make it less tall. For a hole in the floor, place it below the floor and make it wide.' }));
-  if (it.type === 'stairs') { p.append(check('Cut above', 'cut')); const n = G.stairSteps(it); if (it.w / n < it.h / n) p.append(h('p', { className: 'dim', textContent: 'Very steep. Make it longer.' })); }
+  if (it.type === 'stairs') { p.append(check('Cut above', 'cut'), check('Open underneath', 'open')); const n = G.stairSteps(it); if (it.w / n < it.h / n) p.append(h('p', { className: 'dim', textContent: 'Very steep. Make it longer.' })); }
   if (it.type === 'room') { const n = contents(it).length; p.append(h('h4', { textContent: 'Contents' }), carry(), h('p', { className: 'dim', textContent: !n ? 'Nothing in this room yet.' : ui.carry ? `${n} thing${n > 1 ? 's' : ''} inside: moved, turned, copied and deleted together with the room.` : `${n} thing${n > 1 ? 's' : ''} inside will stay where ${n > 1 ? 'they are' : 'it is'}.` }), h('h4', { textContent: 'Room' })); }
   if (it.type === 'room') p.append(check('Floor', 'hasFloor'), check('Ceiling', 'hasCeil'), num('Light', 'lamps', { step: .25, min: 0, max: 5 }), ...mats('Floor', 'floor'), ...mats('Walls', 'wall'), ...mats('Ceiling', 'ceil'));
   if ('mat' in it) p.append(...mats('Surface', 'mat'));
@@ -753,12 +813,23 @@ function breakFields(l) {
     h('p', { className: 'dim', textContent: known ? 'Breaks with the effect it has in the game\u2019s own maps.' : 'The game has no effect of its own for this, so the closest one is used.' }));
   return out;
 }
+// An object can work like a floor or like stairs from the Build tab: it.as.
+function worksAs(p, l) {
+  l = l.filter(i => !i.breaks); if (!l.length) return; const steps = l.filter(i => lib.models.get(i.model)?.flights), now = l.every(i => (i.as || '') === (l[0].as || '')) ? l[0].as || '' : '?';
+  const choose = v => edit(() => { for (const i of v === 'stairs' ? steps : l) { delete i.as; delete i.flights; delete i.cut; if (v) i.as = v; if (v === 'stairs') { i.flights = lib.models.get(i.model).flights; i.cut = true; } } });
+  p.append(h('h4', { textContent: 'Works as' }), field('In the map', h('select', { onchange: e => choose(e.target.value) }, ...(now === '?' ? [h('option', { value: '?', textContent: 'different', selected: true, disabled: true })] : []),
+    ...[['', 'Object'], ['floor', 'Floor'], ['stairs', 'Stairs']].map(([v, t]) => h('option', { value: v, textContent: t, selected: v === now, disabled: v === 'stairs' && !steps.length })))));
+  const up = l.filter(i => i.as === 'stairs'), tilt = up.some(i => i.pitch || i.roll);
+  if (up.length) p.append(field('Cut above', h('input', { type: 'checkbox', checked: up.every(i => i.cut), onchange: e => edit(() => { for (const i of up) i.cut = e.target.checked; }) })));
+  p.append(h('p', { className: 'dim', textContent: tilt ? 'Tilted objects do not work as stairs. Set Tilt and Roll to 0.' : now === 'stairs' ? 'You walk on it smoothly, enemies and their routes use it, and it cuts the floor above.' : now === 'floor' ? 'Spawns, route points and other things can stand on it.'
+    : steps.length ? 'Choose Stairs, so that enemies and their routes use it.' : 'No steps were found in this model, so it can only be a floor.' }));
+}
 // How many of the placed objectives of one kind are in a match. Empty: all.
 function appearField(kind, label) {
-  const n = G.placed(map, kind), one = kind === 'Extract' || n < 2;       // nothing to choose
-  if (one) return field(label, h('input', { type: 'number', value: 1, disabled: true, title: kind === 'Extract' ? 'Always one zone, drawn from all placed ones' : 'Place more of them to choose how many appear' }));
-  return field(label, h('input', { type: 'number', min: 1, max: n, step: 1, placeholder: `all ${n}`, value: map.appear?.[kind] ?? '', title: 'So many appear in a match, at random. Empty: all', onchange: e => {
-    const v = Math.round(parseFloat(e.target.value)); map.appear = { ...map.appear }; if (v > 0 && v < n) map.appear[kind] = v; else delete map.appear[kind]; if (!Object.keys(map.appear).length) delete map.appear; setDirty(true); renderMenu(); renderPanel(); } }));
+  const n = G.placed(map, kind), usual = kind === 'Extract' ? 1 : n;       // so many without a number
+  if (n < 2) return field(label, h('input', { type: 'number', value: 1, disabled: true, title: 'Place more of them to choose how many appear' }));
+  return field(label, h('input', { type: 'number', min: 1, max: n, step: 1, placeholder: kind === 'Extract' ? '1' : `all ${n}`, value: map.appear?.[kind] ?? '', title: `So many appear in a match, at random. Empty: ${kind === 'Extract' ? 'one' : 'all'}`, onchange: e => {
+    const v = Math.round(parseFloat(e.target.value)); map.appear = { ...map.appear }; if (v > 0 && Math.min(v, n) !== usual) map.appear[kind] = Math.min(v, n); else delete map.appear[kind]; if (!Object.keys(map.appear).length) delete map.appear; setDirty(true); renderMenu(); renderPanel(); } }));
 }
 const carry = () => field('Take along', h('input', { type: 'checkbox', checked: ui.carry, onchange: e => { ui.carry = e.target.checked; store.set('carry', ui.carry); mark(); renderPanel(); } }));
 const setDoors = (l, k) => { ui.door = k; edit(() => { for (const d of l) { if (k === 'Plywood') delete d.kind; else d.kind = k; roomy(d); } }); };
@@ -857,5 +928,5 @@ try {
   if (draft?.items) { setMap(draft); setDirty(true); toast('Your unsaved work is back.'); }
   else try { if (!last) throw 0; await load(last); } catch { setMap(starter()); }
   setView('2d'); setGizmo('move'); setAround(ui.around, true); buttons(); fit();
-  window.tdx = { map: () => map, picks, together, choose, cancel: () => setTool(null), screen: (x, y, z = 0) => { const v = V(x, y, z).project(cam), r = canvas.getBoundingClientRect(); return [Math.round(r.left + (v.x + 1) / 2 * r.width), Math.round(r.top + (1 - v.y) / 2 * r.height)]; }, setMap, select, setView, setTool, draw, fly, flyBy, edit, G, S, scene, get cam() { return cam; }, get orbit() { return ui.view === '2d' ? oTop : oPersp; }, middle, setLevel };      // for automated checks
+  window.tdx = { map: () => map, picks, together, choose, cancel: () => setTool(null), screen: (x, y, z = 0) => { const v = V(x, y, z).project(cam), r = canvas.getBoundingClientRect(); return [Math.round(r.left + (v.x + 1) / 2 * r.width), Math.round(r.top + (1 - v.y) / 2 * r.height)]; }, setMap, select, setView, setTool, draw, fly, flyBy, edit, gizmo, G, S, scene, get cam() { return cam; }, get orbit() { return ui.view === '2d' ? oTop : oPersp; }, middle, setLevel };      // for automated checks
 } catch (e) { console.error(e); dialog(h('h3', { textContent: 'The map maker could not start' }), h('p', { textContent: e.message })); }

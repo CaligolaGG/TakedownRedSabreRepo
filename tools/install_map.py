@@ -34,7 +34,7 @@ for f in pc:
         need = {'SeqAct_AkPostEvent': 'Event', 'SeqAct_AkLoadBank': 'Bank', 'ActorFactoryEmitter': 'ParticleSystem', 'ActorFactoryRigidBody': 'StaticMesh', 'SeqAct_SetMaterial': 'NewMaterial'}.get(a.cls(e))
         if need and not e['arch'] and not any(q[0] == need and q[3] != 'None' for q in a.props(e)):          # the cooker drops references it can't find without a word
             raise SystemExit('%s: %s has lost its %s' % (name, e['name'], need))
-        if a.cls(e) == 'Package' and e['outer'] == 0 and not e['name'].startswith(prefix) and e['name'] != 'TDXMenu':      # our own menu travels inside the map
+        if a.cls(e) == 'Package' and e['outer'] == 0 and not e['name'].startswith(prefix) and e['name'] not in ('TDXMenu', 'TDXModels'):      # our own menu and models travel inside the map
             k = e['name'].lower()
             if k not in game_ids or game_ids[k] != our_ids.get(k):
                 bad.add(e['name'])

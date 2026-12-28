@@ -30,6 +30,7 @@ __pycache__/
 !/mapmaker/maps/Demo.json
 !/mapmaker/maps/Office_AI.json
 !/mapmaker/maps/Depot_AI.json
+!/mapmaker/maps/Hotel_AI_Adv.json
 
 .vs/
 .vscode/

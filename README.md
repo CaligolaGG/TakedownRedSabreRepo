@@ -2,7 +2,7 @@
 
 Make your own co-op maps for **Takedown: Red Sabre** (2013) in the browser, walk through them, and play them in the real game, alone or with friends.
 
-- Rooms, walls, stairs, 13 kinds of doors, over 1,100 objects from the game's own maps, and skies
+- Rooms, walls, stairs, 13 kinds of doors, over 1,100 objects from the game's own maps, 16 of our own (bed, bathroom, stove, car...), and skies
 - The game's own maps, except Hold, open in the editor too: make your own version of Biolab, HQ, Radar Base, Cargo Ship, Facility or the Killhouse
 - Enemies with patrol routes and the weapons you choose
 - Objectives: bombs, servers, hard drives, hostages, extraction and more, picked at random among the places you choose if you like
@@ -37,7 +37,7 @@ It copies the game, server and editor out of Steam and prepares the copies. Stea
 ## Make and play a map
 
 1. Start `map-maker.bat`. The editor opens in your browser.
-2. **Open** > `Demo` is a finished example, `Office_AI` and `Depot_AI` are bigger ones with two floors. Or draw your own.
+2. **Open** > `Demo` is a finished example, `Office_AI`, `Depot_AI` and `Hotel_AI_Adv` are bigger ones with two floors. Or draw your own.
 3. **Test map** walks through it in the browser.
 4. **Build for game** makes the real map, in about 3 minutes. The first build takes longer.
 5. **Play in the game**, or start `play.bat`.

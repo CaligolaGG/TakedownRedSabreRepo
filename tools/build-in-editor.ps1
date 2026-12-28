@@ -5,7 +5,7 @@ param([Parameter(Mandatory)][string]$CommandFile, [Parameter(Mandatory)][string]
 $root = Split-Path $PSScriptRoot
 $bin = Join-Path $root 'editor\Binaries\Win64'
 $old = if (Test-Path $OutputFile) { (Get-Item $OutputFile).LastWriteTimeUtc } else { [DateTime]::MinValue }
-$p = Start-Process (Join-Path $bin 'TakedownGame.exe') -WorkingDirectory $bin -ArgumentList "editor $OpenMap -nodatabase -noloadstartuppackages -forcelogflush" -WindowStyle Minimized -PassThru
+$p = Start-Process (Join-Path $bin 'TakedownGame.exe') -WorkingDirectory $bin -ArgumentList "editor $OpenMap -nodatabase -NoGADWarning -noloadstartuppackages -forcelogflush" -WindowStyle Minimized -PassThru
 try {
     for ($i = 0; $i -lt 60; $i++) { Start-Sleep 1; $p.Refresh(); if ($p.HasExited -or $p.MainWindowTitle -like 'Unreal Editor*') { break } }
     Start-Sleep 8
