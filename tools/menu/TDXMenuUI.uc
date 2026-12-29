@@ -5,7 +5,9 @@ class TDXMenuUI extends Interaction
 // Remembered on this PC (Documents\My Games\UnrealEngine3\TakedownGame\Config\TakedownTDX.ini)
 var config string LastPick;
 var config array<string> Hosts;         // addresses of friends, the last one first
-var config int HearShots, HearSteps;    // how far enemies hear, in units; 0: no limit, the game's own way
+var config string See, Shots, Steps, Calls;      // what enemies notice, in units; empty: no limit, the game's own way
+var config int HearShots, HearSteps;    // the same from the first version, 0: no limit
+var bool bImmortal;                     // for trying things out: not remembered, off when the game starts
 
 var TDXMenu Menu;                       // of the map we are in
 var PlayerController PC;
@@ -37,7 +39,6 @@ var vector2D Seen;
 var float Moved;                        // when the game last reported movement itself, see Axis
 
 const SHOWN = 15;
-const FARTHEST = 5000;                  // the last step with the arrow keys before "no limit"; more can be typed
 
 /** A new map */
 function Attach(TDXMenu M, PlayerController NewPC, GameViewportClient V)
@@ -112,21 +113,56 @@ function bool AtHome()
 	return TDPlayerController(PC) != none && TDPlayerController(PC).InMainMenu();
 }
 
-/** Tells the match how far enemies hear. Works at once, also in the middle of a round. */
+/** Tells the match what enemies notice. Works at once, also in the middle of a round. */
 function Reach()
 {
-	Menu.ShotReach = HearShots; Menu.StepReach = HearSteps;
+	if (HearShots > 0 || HearSteps > 0)                           // settings of the first version
+	{
+		if (HearShots > 0) Shots = string(HearShots); if (HearSteps > 0) Steps = string(HearSteps);
+		HearShots = 0; HearSteps = 0; SaveConfig();
+	}
+	Menu.SightReach = Limit(See); Menu.ShotReach = Limit(Shots); Menu.StepReach = Limit(Steps); Menu.CallReach = Limit(Calls);
+	Menu.bImmortal = bImmortal && !class'TDXMenu'.static.IsVersus(P(Menu.Current, 1));
 }
 
-function string Units(int N)
+function int Limit(string S)
 {
-	return N > 0 ? N @ "units" : "no limit";
+	return S == "" ? -1 : int(S);
 }
 
-function SetHearing(string Id, int N)
+function string Field(string Id)
 {
-	if (Id == "shots") HearShots = Clamp(N, 0, 99999); else HearSteps = Clamp(N, 0, 99999);
+	switch (Id)
+	{
+		case "see": return See;
+		case "shots": return Shots;
+		case "steps": return Steps;
+		case "calls": return Calls;
+	}
+	return "";
+}
+
+function SetField(string Id, string S)
+{
+	switch (Id)
+	{
+		case "see": See = S; break;
+		case "shots": Shots = S; break;
+		case "steps": Steps = S; break;
+		case "calls": Calls = S; break;
+		default: return;
+	}
 	Reach(); SaveConfig();
+}
+
+/** A field to type in, on the page 'Hear' */
+function AddField(string Id, string Label)
+{
+	local string S;
+
+	S = Field(Id);
+	if (Lines.Length == Row) S = S $ "_"; else if (S == "") S = "no limit"; else S = S @ "units";
+	Add(Id, Label, S, "default: no limit");
 }
 
 function string P(string S, int N)
@@ -207,10 +243,12 @@ function Build()
 	}
 	if (Page == 'Hear')
 	{
-		Add("shots", "Shots", Units(HearShots), "default: no limit", true);
-		Add("steps", "Footsteps", Units(HearSteps), "default: no limit", true);
+		AddField("see", "They see");
+		AddField("shots", "They hear shots");
+		AddField("steps", "Footsteps");
+		AddField("calls", "Call comrades");
 		Add("", "");
-		Add("reset", "Reset to default", , "both: no limit");
+		Add("reset", "Reset to default", , "all: no limit");
 		Add("back", "Back");
 		return;
 	}
@@ -220,7 +258,10 @@ function Build()
 	if (M == "T" || M == "O" || M == "B") Add("foes", "Enemies", class'TDXMenu'.static.FoesName(Foes), , true);
 	if (!class'TDXMenu'.static.IsVersus(M)) Add("mins", "Time limit", Mins > 0 ? Mins @ "minutes" : "as the map says", , true);
 	if (!bGuest && !class'TDXMenu'.static.IsVersus(M))
-		Add("hear", "Enemies hear", (HearShots > 0 || HearSteps > 0) ? "shots" @ (HearShots > 0 ? string(HearShots) : "no limit") $ ", steps" @ (HearSteps > 0 ? string(HearSteps) : "no limit") : "everything (default)", "Enter: change");
+{
+		Add("hear", "Enemies notice", (See $ Shots $ Steps $ Calls) == "" ? "everything (default)" : "as you set it", "Enter: see, hear, call");
+		Add("immortal", "Immortality", bImmortal ? "On" : "Off", "until you quit the game", true);
+	}
 	if (!bGuest) Add("friends", "Friends can join", (bFriends || class'TDXMenu'.static.IsVersus(M)) ? "Yes" : "No", , true);
 	Add("", "");
 	Add("now", bPlaying ? "Play it now" : "Play", , bGuest ? "for everybody" : "");
@@ -268,9 +309,10 @@ function Act(string Id)
 	switch (Id)
 	{
 		case "maps": Go('Maps'); break;
-		case "mode": case "foes": case "mins": case "friends": case "shots": case "steps": Change(Id, 1); break;
+		case "mode": case "foes": case "mins": case "friends": case "immortal": Change(Id, 1); break;
+		case "see": case "shots": case "steps": case "calls": Move(1); break;
 		case "hear": Go('Hear'); break;
-		case "reset": SetHearing("shots", 0); SetHearing("steps", 0); Tell("Enemies hear as in the game itself again"); break;
+		case "reset": See = ""; Shots = ""; Steps = ""; Calls = ""; Reach(); SaveConfig(); Tell("Enemies notice as much as in the game itself again"); break;
 		case "now":
 			Remember();
 			if (Menu.bGuest || (PC.WorldInfo.NetMode == NM_ListenServer && P(Pick(), 4) == "1")) Send("now" @ Pick());      // everybody comes along
@@ -305,18 +347,8 @@ function Change(string Id, int By)
 		case "foes": Foes = (Foes + By + 3) % 3; break;
 		case "mins": Mins = NextTime(By); break;
 		case "friends": bFriends = !bFriends; break;
-		case "shots": SetHearing(Id, NextReach(HearShots, By)); break;
-		case "steps": SetHearing(Id, NextReach(HearSteps, By)); break;
+		case "immortal": bImmortal = !bImmortal; Reach(); break;
 	}
-}
-
-/** Steps of 250. No limit comes after the farthest, and before the nearest. */
-function int NextReach(int N, int By)
-{
-	Typing = -1;
-	if (N <= 0) return By > 0 ? 250 : FARTHEST;
-	N = By > 0 ? (N / 250 + 1) * 250 : ((N + 249) / 250 - 1) * 250;
-	return N > FARTHEST ? 0 : N;
 }
 
 function int NextTime(int By)
@@ -373,7 +405,7 @@ function Move(int By)
 function bool Key(int ControllerId, name K, EInputEvent Event, float Amount, optional bool bGamepad)
 {
 	local string L;
-	local int At, N;
+	local int At;
 
 	if (Menu == none || PC == none) return false;
 	if (Event == IE_Released)
@@ -400,12 +432,17 @@ function bool Key(int ControllerId, name K, EInputEvent Event, float Amount, opt
 		L = Letter(K);
 		if (L != "") { if (Len(Typed) < 60) Typed = Typed $ L; Row = 0; return true; }
 	}
-	if (Page == 'Hear' && (Lines[Row].Id == "shots" || Lines[Row].Id == "steps"))      // a number, digit by digit. The first digit starts a new one
+	if (Page == 'Hear' && InStr("|see|shots|steps|calls|", "|" $ Lines[Row].Id $ "|") >= 0)      // a whole number, digit by digit. The first digit starts a new one, no digit left: no limit
 	{
-		N = Lines[Row].Id == "shots" ? HearShots : HearSteps;
-		if (K == 'BackSpace') { SetHearing(Lines[Row].Id, N / 10); Typing = Row; return true; }
-		L = Letter(K);
-		if (L != "" && InStr("0123456789", L) >= 0) { SetHearing(Lines[Row].Id, Typing == Row ? (N < 10000 ? N * 10 + int(L) : N) : int(L)); Typing = Row; return true; }
+		L = Field(Lines[Row].Id);
+		if (K == 'BackSpace') { SetField(Lines[Row].Id, Left(L, Len(L) - 1)); Typing = Row; return true; }
+		if (K == 'Delete') { SetField(Lines[Row].Id, ""); Typing = Row; return true; }
+		if (Letter(K) != "" && InStr("0123456789", Letter(K)) >= 0)
+		{
+			if (Typing != Row || L == "0") L = "";
+			if (Len(L) < 9) SetField(Lines[Row].Id, L $ Letter(K));
+			Typing = Row; return true;
+		}
 	}
 	switch (K)
 	{
@@ -439,7 +476,7 @@ function bool Axis(int ControllerId, name K, float Delta, float DeltaTime, bool 
 	if (Menu == none || !bOpen) return false;
 	Moved = Menu.WorldInfo.RealTimeSeconds;
 	if (K == 'MouseX') MX += Delta; else if (K == 'MouseY') MY -= Delta; else return true;
-	if (Pointed() >= 0) Row = Pointed();
+	if (Pointed() >= 0 && Pointed() != Row) { Row = Pointed(); Typing = -1; }
 	return true;
 }
 
@@ -521,7 +558,7 @@ function Draw(Canvas C)
 	C.SetDrawColor(22, 28, 34, 240); C.SetPos(PX, PY); C.DrawRect(PW, PH);
 	C.SetDrawColor(200, 40, 35); C.SetPos(PX, PY); C.DrawRect(PW, 5 * S);
 	X = PX + 34 * S; Y = PY + LH * 0.7;
-	T = "Takedown: play"; if (Page == 'Maps') T = "Choose a map  (" $ (Row + 1) $ " of " $ Lines.Length $ ")"; if (Page == 'Join') T = "Join a friend"; if (Page == 'Hear') T = "How far enemies hear";
+	T = "Takedown: play"; if (Page == 'Maps') T = "Choose a map  (" $ (Row + 1) $ " of " $ Lines.Length $ ")"; if (Page == 'Join') T = "Join a friend"; if (Page == 'Hear') T = "What enemies notice";
 	Write(C, T, X, Y, S * 2.1, 255, 255, 255); Y += LH * 1.6;
 	for (i = 0; i < Lines.Length; i++)
 	{
@@ -540,8 +577,8 @@ function Draw(Canvas C)
 	if (T != "") Write(C, T, X, Y, S * 1.5, 255, 210, 90);
 	else if (Page == 'Hear')
 	{
-		Write(C, "Type a number, or change it with Left/Right. 0: no limit, the whole map hears it.", X, Y, S * 1.5, 190, 200, 205);
-		Write(C, "A person is about 180 units tall. It counts at once, on every map.", X, Y + LH * 0.85, S * 1.5, 190, 200, 205);
+		Write(C, "Type any number of units. Empty (Backspace): no limit. 0: not at all. It counts at once.", X, Y, S * 1.5, 190, 200, 205);
+		Write(C, "A person is about 180 units tall. Call: how near comrades must be to hear about you.", X, Y + LH * 0.85, S * 1.5, 190, 200, 205);
 	}
 	else if (Page == 'Main' && !Menu.bGuest && P(Pick(), 4) == "1")
 	{

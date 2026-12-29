@@ -353,11 +353,44 @@ def finish():
     with open(FILE, 'r+b') as f:
         f.seek(at); f.write(struct.pack('<I', flags | 4))      # ServerSideOnly, like TDXMenu: otherwise a host refuses players, whose game does not know the package before the map is loaded
         for o in cut: f.seek(o); f.write(struct.pack('<i', 0))
-    print('models ready:', len(order))
+    solid(); print('models ready:', len(order))
+
+
+def solid():
+    """A model normally uses simple collision shapes, and ours have none: people, looks and shots went through them (found 2026-12-28).
+    These three settings make their triangles count. Each model moves to the end of the file, because it gets longer."""
+    import mesh
+    from upk import Package
+    p = Package(FILE); raw = bytearray(open(FILE, 'rb').read()); keys = ['UseSimpleLineCollision', 'UseSimpleBoxCollision', 'UseSimpleRigidBodyCollision']
+    if len(raw) != len(p.d): raise SystemExit('unexpected package format')
+    if keys[0] in p.names: return print('models are solid already')
+    n = struct.unpack_from('<i', raw, 12)[0]; head = 16 + (n if n >= 0 else -2 * n) + 4; counts = list(struct.unpack_from('<7i', raw, head))
+    names = list(p.names); names += [k for k in keys + ['BoolProperty'] if k not in names]
+    flags = raw[counts[1] + 4 + len(p.names[0]) + 1:][:8]; at = counts[1]
+    for _ in p.names: at = p._str(at)[1] + 8
+    table = bytes(raw[counts[1]:at]) + b''.join(struct.pack('<i', len(k) + 1) + k.encode() + b'\0' + flags for k in names[len(p.names):])
+    tags = b''.join(struct.pack('<6i', names.index(k), 0, names.index('BoolProperty'), 0, 0, 0) + b'\0' for k in keys); o = counts[3]
+    for e in p.exports:
+        entry = o; o += 48 + 4 * struct.unpack_from('<i', raw, o + 44)[0] + 20
+        if p.cls(e) != 'StaticMesh': continue
+        if mesh.props_end(p, e) != e['off'] + 12: raise SystemExit('unexpected settings in ' + e['name'])
+        body = bytearray(raw[e['off']:e['off'] + e['size']]); r = mesh.Reader(p.d, e['off'] + 12); r.f(7); r.i(); r.f(6); r.raw(); r.raw(); r.i()      # up to the source triangles, which note their own place in the file
+        if r.i(): raise SystemExit('unexpected data in ' + e['name'])
+        for _ in range(r.i()): raise SystemExit('unexpected data in ' + e['name'])
+        r.i(3); q = r.o - e['off']; move = len(raw) + len(tags) - e['off']
+        if struct.unpack_from('<i', body, q + 12)[0] != r.o + 16: raise SystemExit('source triangles are elsewhere in ' + e['name'])
+        struct.pack_into('<i', body, q + 12, r.o + 16 + move)
+        struct.pack_into('<2i', raw, entry + 32, e['size'] + len(tags), len(raw)); raw += body[:4] + tags + body[4:]
+    counts[0], counts[1] = len(names), len(raw); raw += table; struct.pack_into('<7i', raw, head, *counts)
+    open(FILE, 'wb').write(raw); p = Package(FILE)
+    for e in p.exports:
+        if p.cls(e) == 'StaticMesh': mesh.static_mesh(p, e)      # still readable
+    print('models are solid now')
 
 
 if __name__ == '__main__':
     if '--source' in sys.argv: source()
     elif '--finish' in sys.argv: finish()
+    elif '--solid' in sys.argv: solid()
     else:
         for m in merge(os.path.join(ROOT, 'mapmaker/web/assets')): print('%-14s %4d triangles, %d surfaces, %s' % (m['id'].split('.')[1], m['tris'], len(m['mats']), ' x '.join('%g' % round(b - a) for a, b in zip(m['lo'], m['hi']))))

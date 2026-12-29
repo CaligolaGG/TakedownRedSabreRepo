@@ -250,7 +250,8 @@ Start `play.bat`. It is the only file you need, alone and with friends. A menu o
 | **Mode** | Objectives: do the tasks of the map. Tango Hunt: just kill all enemies. The game's own maps also have Bomb Disarm, Mission, and modes against each other, which need 2 players. |
 | **Enemies** | Normal: as set in the map maker. Few: half of them. Many: one on every enemy spawn. |
 | **Time limit** | As the map says, or your own |
-| **Enemies hear** | How far away they still hear **shots** and **footsteps**, in units: type a number, or use Left/Right (steps of 250). A person is about 180 units tall. The default of both is **no limit**, as in the game itself, where a shot reaches every enemy on the map. **Reset to default** goes back to that. It counts at once, on every map, and is remembered. With friends, the host's setting counts. |
+| **Enemies notice** | Four fields to type any whole number into, in units: how far enemies **see**, how far they hear **shots** and **footsteps**, and how near **comrades** must be to be called when one of them sees you. A person is about 180 units tall. An empty field (`Backspace`, `Delete`) means **no limit**, the default, as in the game itself: there a shot reaches every enemy on the map, and enemies near each other share everything they know. `0` means not at all. **Reset to default** empties all four. It counts at once, on every map, and is remembered. With friends, the host's setting counts. |
+| **Immortality** | On: shots, grenades and falls do nothing to you and your friends. For trying out a map. Not in the modes against each other. It goes off when you quit the game. |
 | **Friends can join** | `Yes` lets friends join you. See `PLAY-OVER-INTERNET.md`. |
 | **Play it now**, **Play it after this round** | Starts it. Friends in your game come along. |
 | **Join a friend** | Type or paste your friend's address |

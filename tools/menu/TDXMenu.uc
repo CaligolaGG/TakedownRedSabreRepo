@@ -39,7 +39,18 @@ const PAGE = 8;                         // maps sent at a time: one message must
 var int First;
 var string Heard;
 var bool bGuest;                        // the host has this menu too, and we follow it
-var int ShotReach, StepReach;           // how far enemies hear shots and steps, in units; 0: no limit, as in the game itself. Only the host's count
+// What enemies notice, in units; -1: no limit, as in the game itself. Only the host's count
+var int ShotReach, StepReach;           // how far they hear shots and steps
+var int SightReach, CallReach;          // how far they see, and how near a comrade must be to learn about it
+var bool bImmortal, bWasImmortal;       // nobody can kill or wound the players
+
+struct Mind
+{
+	var TakedownAI_Cover Who;
+	var float SawAt;                       // when this enemy or a comrade of the same squad last really saw its target
+};
+var array<Mind> Minds;
+var array<TakedownAI_Cover> Known;      // already in the log
 
 simulated function string MapName()
 {
@@ -121,6 +132,155 @@ simulated event PostBeginPlay()
 	CountTodo();
 	Publish();
 	SetTimer(1.0, true, nameof(Watch));
+	SetTimer(0.2, true, nameof(Senses));
+}
+
+/**
+ * Can this enemy really see that player? The game's own check sometimes lets enemies see through every wall of the map (measured 2026-12-28 with
+ * a player that a script controls), and it knows no distance. Glass doesn't hide anybody, closed doors do.
+ */
+static function bool Sees(Pawn Me, Pawn Seen, int Reach)
+{
+	local vector Eyes;
+
+	Eyes = Me.Location + Me.BaseEyeHeight * vect(0,0,1);
+	if (Reach >= 0 && VSize(Seen.Location - Me.Location) > Reach) return false;
+	return ClearView(Me, Eyes, Seen.Location + Seen.BaseEyeHeight * vect(0,0,1)) || ClearView(Me, Eyes, Seen.Location + 0.4 * Seen.BaseEyeHeight * vect(0,0,1));
+}
+
+static function bool ClearView(Pawn Me, vector From, vector To)
+{
+	local Actor A;
+	local vector L, N;
+
+	foreach Me.TraceActors(class'Actor', A, L, N, To, From)
+		if (WorldInfo(A) != none || (Pawn(A) == none && Volume(A) == none && Trigger(A) == none && !A.bHidden && !IsGlass(A))) return false;      // WorldInfo: the walls, which count as hidden
+	return true;
+}
+
+static function bool IsGlass(Actor A)
+{
+	local StaticMeshComponent C;
+	local MaterialInterface M;
+	local int i;
+
+	if (FracturedStaticMeshActor(A) != none) return true;
+	if (InterpActor(A) != none) C = InterpActor(A).StaticMeshComponent;
+	else if (StaticMeshActor(A) != none) C = StaticMeshActor(A).StaticMeshComponent;
+	else if (KActor(A) != none) C = KActor(A).StaticMeshComponent;
+	if (C == none || C.StaticMesh == none) return false;
+	if (InStr(Caps(string(C.StaticMesh.Name)), "GLASS") >= 0) return true;
+	for (i = 0; i < 8; i++)                                     // or everything on it can be seen through
+	{
+		M = C.GetMaterial(i);
+		if (M == none) break;
+		if (M.GetMaterial() == none || M.GetMaterial().BlendMode != BLEND_Translucent) return false;
+	}
+	return i > 0;
+}
+
+/** An enemy is about to notice somebody: is it true? If not, Senses keeps looking. */
+function bool Notices(TakedownAI_Cover Me, Pawn Seen)
+{
+	if (Seen != none && !Sees(Me.Pawn, Seen, SightReach)) return false;
+	if (Seen != none)
+	{
+		Reason(Me, "saw" @ Seen @ "at" @ int(VSize(Seen.Location - Me.Pawn.Location)));
+		if (CallReach > 0) Call(Me, Seen);
+	}
+	return true;
+}
+
+/**
+ * May this enemy choose a target? The game writes everybody it believes to be in view straight into each enemy's own list, without a word to
+ * NotifyEnemyBecameVisible. What the squad knows is right: it only learns from sight, wounds and calls.
+ */
+function bool MayAim(TakedownAI_Cover Me)
+{
+	return Me.Squad != none && Me.Squad.GetNumEnemies() > 0;
+}
+
+function int MindOf(TakedownAI_Cover A)
+{
+	local int i;
+
+	i = Minds.Find('Who', A);
+	if (i >= 0) return i;
+	i = Minds.Length; Minds.Length = i + 1;
+	Minds[i].Who = A; Minds[i].SawAt = WorldInfo.TimeSeconds;
+	return i;
+}
+
+/** Tells the comrades nearby. Only with a limit: without one the game joins enemies to squads that share everything they know. */
+function Call(TakedownAI_Cover Me, Pawn Seen)
+{
+	local TakedownAI_Cover A;
+
+	foreach WorldInfo.AllControllers(class'TakedownAI_Cover', A)
+		if (A != Me && A.Pawn != none && A.Enemy == none && !A.IsIncapacitated() && A.GetTeamNum() == Me.GetTeamNum() && VSize(A.Pawn.Location - Me.Pawn.Location) <= CallReach)
+		{
+			Reason(A, "was called by" @ Me.Name @ "at" @ int(VSize(A.Pawn.Location - Me.Pawn.Location)));
+			A.ProcessStimulus(Seen, PT_Heard, 'Called');
+		}
+}
+
+/** For the log: the first thing that alarmed each enemy */
+function Reason(TakedownAI_Cover Me, string Why)
+{
+	if (Known.Find(Me) >= 0) return;
+	Known.AddItem(Me);
+	LogInternal("TDXMenu:" @ Me.Name @ "at" @ int(Me.Pawn.Location.X) $ "," $ int(Me.Pawn.Location.Y) $ "," $ int(Me.Pawn.Location.Z) @ Why @ "units," @ int(WorldInfo.TimeSeconds) @ "s");
+}
+
+/** Five times a second. Only for our own kinds of enemies, the only ones that ask Notices and MayAim. */
+function Senses()
+{
+	local TDPlayerController P;
+	local TakedownAI_Cover A, B;
+	local Pawn Seen;
+	local int i, k;
+	local float Now;
+
+	Now = WorldInfo.TimeSeconds;
+	for (i = Minds.Length - 1; i >= 0; i--) if (Minds[i].Who == none || Minds[i].Who.Pawn == none) Minds.Remove(i, 1);
+	foreach WorldInfo.AllControllers(class'TakedownAI_Cover', A)
+	{
+		if (A.Pawn == none || A.IsIncapacitated() || (TDXBrain(A) == none && TDXSniper(A) == none && TDXPirate(A) == none)) continue;
+		i = MindOf(A);
+		if (A.Enemy == none || !MayAim(A))                          // knows of nobody: look around
+		{
+			Minds[i].SawAt = Now;
+			foreach WorldInfo.AllPawns(class'Pawn', Seen)
+				if (Seen.Controller != none && Seen.IsAliveAndWell() && !Seen.IsInvisible() && Seen.GetTeamNum() == 0 && A.IsEnemyVisible(Seen) && Sees(A.Pawn, Seen, SightReach)) { A.NotifyEnemyBecameVisible(Seen, 0); break; }
+		}
+		else if (A.IsEnemyVisible(A.Enemy) && Sees(A.Pawn, A.Enemy, SightReach))
+		{
+			for (k = 0; k < Minds.Length; k++) if (Minds[k].Who.Squad == A.Squad) Minds[k].SawAt = Now;
+		}
+		else if (Now - Minds[i].SawAt > 10)                         // the game's own time to forget; it doesn't count as long as it believes to see somebody
+		{
+			A.Squad.RemoveEnemy(A.Enemy); A.SelectTarget();
+		}
+	}
+	if (CallReach >= 0) foreach WorldInfo.AllControllers(class'TakedownAI_Cover', A) A.fNextMergeSquadsTime = WorldInfo.TimeSeconds + 5;      // no shared squads; 5 s after the limit is taken away the game does it again
+	if (!bImmortal && !bWasImmortal) return;
+	foreach WorldInfo.AllControllers(class'TDPlayerController', P) Protect(P, bImmortal);
+	bWasImmortal = bImmortal;
+}
+
+/** Shots, grenades and falls do nothing to this player. */
+function Protect(TDPlayerController P, bool bOn)
+{
+	local TDPawn B;
+	local int i;
+
+	P.bGodMode = bOn;
+	B = TDPawn(P.Pawn);
+	if (B == none) return;
+	B.MaxFallSpeed = bOn ? 100000.0 : B.default.MaxFallSpeed;      // a fall kills without asking
+	if (!bOn) return;
+	for (i = 0; i < ArrayCount(B.DamageAreas); i++) B.DamageAreas[i].WoundModifier = 0;       // hits still leave wounds, which slow down and add up
+	B.bDamagedLegs = false; B.bDamaged = false;
 }
 
 function string ModeOf(GameInfo G)
@@ -612,6 +772,10 @@ simulated event PostRenderFor(PlayerController PC, Canvas C, vector CameraPositi
 defaultproperties
 {
 	bPostRenderIfNotVisible=true
+	ShotReach=-1
+	StepReach=-1
+	SightReach=-1
+	CallReach=-1
 	bNoDelete=true
 	RemoteRole=ROLE_SimulatedProxy          // or it would do nothing on the players' PCs; the host switches it off for itself
 	bOnlyRelevantToOwner=true
