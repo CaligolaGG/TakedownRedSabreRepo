@@ -1,4 +1,4 @@
-// Made Hotel_Temp roomier (2026-12-29): node bigger.mjs [save]. Reads work\Hotel_Temp-before.json, the user's map before it. Don't save again once the user has edited the map.
+// Made Hotel_V1, then called Hotel_Temp, roomier (2026-12-29). Reads work\Hotel_Temp-before.json, the user's map before it, and writes work\Hotel_Temp-new.json. It leaves Hotel_V1 alone: the user has changed that since.
 import * as G from '../../mapmaker/web/geometry.js'; import fs from 'fs';
 const root = new URL('../../', import.meta.url), lib = Object.fromEntries(JSON.parse(fs.readFileSync(new URL('mapmaker/web/assets/assets.json', root))).models.map(m => [m.id, m]));
 const map = JSON.parse(fs.readFileSync(new URL('work/Hotel_Temp-before.json', root))), it = map.items, F2 = 352, X = 4160, X0 = -2000, Y0 = -200, X1 = X0 + 1.5 * X, UP = 704, TOP = 1408;
@@ -91,5 +91,4 @@ set(798, { x: -1707, y: -1560 }); set(508, { x: 3682, y: 1121 });
 set(134, { y: 1312 }); set(487, { x: 736 }); set(488, { x: 864 }); set(491, { x: 1400 }); set(489, { x: 1720 });          // couch at the stairs; starts that no guard sees through the slots in the wall
 // the corner bench at its wall, the guard at the desk
 for (const i of it) for (const k of ['x', 'y', 'w', 'd', 'h']) if (k in i && Math.abs(i[k] - (old[i.id]?.[k] ?? 1e9)) > .01) i[k] = Math.round(i[k] * 2) / 2;
-if (process.argv.includes('save')) fs.writeFileSync(new URL('mapmaker/maps/Hotel_Temp.json', root), JSON.stringify(map, null, 1));
 fs.writeFileSync(new URL('work/Hotel_Temp-new.json', root), JSON.stringify(map, null, 1));

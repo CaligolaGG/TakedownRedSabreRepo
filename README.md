@@ -37,7 +37,7 @@ It copies the game, server and editor out of Steam and prepares the copies. Stea
 ## Make and play a map
 
 1. Start `map-maker.bat`. The editor opens in your browser.
-2. **Open** > `Demo` is a finished example, `Office_AI`, `Depot_AI` and `Hotel_AI_Adv` are bigger ones with two floors. Or draw your own.
+2. **Open** > `Demo` is a finished example, `Office_AI`, `Depot_AI`, `Hotel_AI_Adv` and `Hotel_V1` (the same hotel, roomier) are bigger ones with two floors. Or draw your own.
 3. **Test map** walks through it in the browser.
 4. **Build for game** makes the real map, in about 3 minutes. The first build takes longer.
 5. **Play in the game**, or start `play.bat`.
