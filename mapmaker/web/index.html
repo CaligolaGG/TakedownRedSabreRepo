@@ -22,6 +22,7 @@
   <label title="Walls and the walls of rooms"><input type="checkbox" id="walls"> Walls</label>
   <label title="In 3D: show the storeys above the chosen one"><input type="checkbox" id="upper"> Upper storeys</label>
   <label title="Jump to one of your editor flags (Build tab)">Flags <select id="flags"></select></label>
+  <label title="Select two spawns, of players or enemies: the right side then shows how far apart they are and whether they can see each other"><input type="checkbox" id="measure"> Measure</label>
   <span class="fill"></span>
   <button id="test" class="go">Test map</button>
   <button id="build">Build for game</button>
@@ -31,6 +32,7 @@
     <div class="tabs" id="tabs"><button data-t="build">Build</button><button data-t="objects">Objects</button><button data-t="spawns">Spawns</button><button data-t="goals">Objectives</button><button data-t="map">Map</button></div>
     <div id="menu"></div>
   </nav>
+  <div id="edge" role="separator" aria-orientation="vertical" aria-label="Width of the menu" tabindex="0" title="Drag to make the menu wider or narrower. Double-click for the usual width."></div>
   <section id="stage"><div id="view3d"></div><div id="band" hidden></div><div id="hint"></div><div id="tools" class="seg"><button data-g="move" title="G">Move</button><button data-g="rotate" title="T">Rotate</button><button data-g="scale" title="B">Resize</button></div>
     <div id="camera"><button id="spawn" title="Bring the camera to the player spawn (H). Press again for the next spawn.">Go to player spawn</button>
       <span class="seg" id="around"><span>Turn around</span><button data-o="view" title="In 3D the camera turns around the middle of the view (P switches)">View</button><button data-o="selection" title="In 3D the camera turns around the selected object (P switches)">Selection</button></span></div></section>

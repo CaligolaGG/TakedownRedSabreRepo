@@ -5,7 +5,7 @@ class TDXMenuUI extends Interaction
 // Remembered on this PC (Documents\My Games\UnrealEngine3\TakedownGame\Config\TakedownTDX.ini)
 var config string LastPick;
 var config array<string> Hosts;         // addresses of friends, the last one first
-var config string See, Shots, Steps, Calls;      // what enemies notice, in units; empty: no limit, the game's own way
+var config string See, Shots, Steps, Calls;      // what enemies notice, in units; empty: as the map says
 var config int HearShots, HearSteps;    // the same from the first version, 0: no limit
 var bool bImmortal;                     // for trying things out: not remembered, off when the game starts
 
@@ -121,13 +121,13 @@ function Reach()
 		if (HearShots > 0) Shots = string(HearShots); if (HearSteps > 0) Steps = string(HearSteps);
 		HearShots = 0; HearSteps = 0; SaveConfig();
 	}
-	Menu.SightReach = Limit(See); Menu.ShotReach = Limit(Shots); Menu.StepReach = Limit(Steps); Menu.CallReach = Limit(Calls);
+	Menu.SightReach = Limit(See, Menu.MapSee); Menu.ShotReach = Limit(Shots, Menu.MapShots); Menu.StepReach = Limit(Steps, Menu.MapSteps); Menu.CallReach = Limit(Calls, Menu.MapCalls);
 	Menu.bImmortal = bImmortal && !class'TDXMenu'.static.IsVersus(P(Menu.Current, 1));
 }
 
-function int Limit(string S)
+function int Limit(string S, int Map)
 {
-	return S == "" ? -1 : int(S);
+	return S == "" ? Map : int(S);
 }
 
 function string Field(string Id)
@@ -156,13 +156,13 @@ function SetField(string Id, string S)
 }
 
 /** A field to type in, on the page 'Hear' */
-function AddField(string Id, string Label)
+function AddField(string Id, string Label, int Map)
 {
-	local string S;
+	local string S, M;
 
-	S = Field(Id);
-	if (Lines.Length == Row) S = S $ "_"; else if (S == "") S = "no limit"; else S = S @ "units";
-	Add(Id, Label, S, "default: no limit");
+	S = Field(Id); M = Map < 0 ? "no limit" : string(Map);
+	if (Lines.Length == Row) S = S $ "_"; else if (S == "") S = Map < 0 ? M : M @ "units"; else S = S @ "units";
+	Add(Id, Label, S, (AtHome() ? "default: " : "this map: ") $ (AtHome() ? "as the map says" : M));
 }
 
 function string P(string S, int N)
@@ -243,12 +243,12 @@ function Build()
 	}
 	if (Page == 'Hear')
 	{
-		AddField("see", "They see");
-		AddField("shots", "They hear shots");
-		AddField("steps", "Footsteps");
-		AddField("calls", "Call comrades");
+		AddField("see", "They see", Menu.MapSee);
+		AddField("shots", "They hear shots", Menu.MapShots);
+		AddField("steps", "Footsteps", Menu.MapSteps);
+		AddField("calls", "Call comrades", Menu.MapCalls);
 		Add("", "");
-		Add("reset", "Reset to default", , "all: no limit");
+		Add("reset", "Reset to default", , "all: as the map says");
 		Add("back", "Back");
 		return;
 	}
@@ -259,7 +259,7 @@ function Build()
 	if (!class'TDXMenu'.static.IsVersus(M)) Add("mins", "Time limit", Mins > 0 ? Mins @ "minutes" : "as the map says", , true);
 	if (!bGuest && !class'TDXMenu'.static.IsVersus(M))
 {
-		Add("hear", "Enemies notice", (See $ Shots $ Steps $ Calls) == "" ? "everything (default)" : "as you set it", "Enter: see, hear, call");
+		Add("hear", "Enemies notice", (See $ Shots $ Steps $ Calls) == "" ? "as the map says (default)" : "as you set it", "Enter: see, hear, call");
 		Add("immortal", "Immortality", bImmortal ? "On" : "Off", "until you quit the game", true);
 	}
 	if (!bGuest) Add("friends", "Friends can join", (bFriends || class'TDXMenu'.static.IsVersus(M)) ? "Yes" : "No", , true);
@@ -312,7 +312,7 @@ function Act(string Id)
 		case "mode": case "foes": case "mins": case "friends": case "immortal": Change(Id, 1); break;
 		case "see": case "shots": case "steps": case "calls": Move(1); break;
 		case "hear": Go('Hear'); break;
-		case "reset": See = ""; Shots = ""; Steps = ""; Calls = ""; Reach(); SaveConfig(); Tell("Enemies notice as much as in the game itself again"); break;
+		case "reset": See = ""; Shots = ""; Steps = ""; Calls = ""; Reach(); SaveConfig(); Tell("Enemies notice as much as the map says again"); break;
 		case "now":
 			Remember();
 			if (Menu.bGuest || (PC.WorldInfo.NetMode == NM_ListenServer && P(Pick(), 4) == "1")) Send("now" @ Pick());      // everybody comes along
@@ -577,7 +577,7 @@ function Draw(Canvas C)
 	if (T != "") Write(C, T, X, Y, S * 1.5, 255, 210, 90);
 	else if (Page == 'Hear')
 	{
-		Write(C, "Type any number of units. Empty (Backspace): no limit. 0: not at all. It counts at once.", X, Y, S * 1.5, 190, 200, 205);
+		Write(C, "Type any number of units. Empty (Backspace): as the map says. 0: not at all. It counts at once.", X, Y, S * 1.5, 190, 200, 205);
 		Write(C, "A person is about 180 units tall. Call: how near comrades must be to hear about you.", X, Y + LH * 0.85, S * 1.5, 190, 200, 205);
 	}
 	else if (Page == 'Main' && !Menu.bGuest && P(Pick(), 4) == "1")

@@ -37,8 +37,8 @@ What is different from the original:
 
 ## The screen
 
-- **Left:** what you can add, in the tabs Build, Objects, Spawns, Objectives and Map.
-- **Middle:** your map, as **Top 2D** or **3D**. **Storey** is the floor you work on: type any whole number. 1 is the ground floor, 0 the one below it, then -1 and so on. **Ceilings** and **Walls** show or hide the ceilings and walls you drew. **Flags** jumps to your editor flags. **Snap** sets the grid.
+- **Left:** what you can add, in the tabs Build, Objects, Spawns, Objectives and Map. Drag its right edge to make it wider or narrower; a double-click brings the usual width back. Click a heading in the **Map** tab to fold or unfold that part. The editor remembers both.
+- **Middle:** your map, as **Top 2D** or **3D**. **Storey** is the floor you work on: type any whole number. 1 is the ground floor, 0 the one below it, then -1 and so on. **Ceilings** and **Walls** show or hide the ceilings and walls you drew. **Flags** jumps to your editor flags. **Snap** sets the grid. **Measure** shows how far apart two spawns are (see [Distances and sight](#distances-and-sight)).
 - **Right:** position, rotation, size and other settings of what you selected.
 
 **Save** keeps your map in `mapmaker\maps`. The version before the last save is kept as a `.bak` file. Map names have up to 14 letters, digits and `_`, and start with a letter.
@@ -50,6 +50,7 @@ What is different from the original:
 | **Room** | Drag a rectangle. It comes with floor, walls, ceiling and light. |
 | **Wall** | Drag a line. Hold `Shift` for a slanted one. |
 | **Floor or platform** | Drag a rectangle. |
+| **Ceiling** | Drag a rectangle. It lies on the tallest wall there, otherwise 320 above the floor; in 3D you can drag from one wall top to another. **Above floor** on the right changes the height. While **Ceilings** at the top is off you see only its outline: click the small cross in its middle to select it. Rooms already have their own. |
 | **Door** | Click on a wall. Pick one of 13 looks on the right: 10 hinged, 3 sliding. |
 | **Opening** | Doorway, window or hole in the floor. For a window, raise it and make it less tall. |
 | **Stairs** | Click. They go one storey up and cut the hole in the floor above. You walk on them smoothly, like on a ramp. Stairs steeper than 45 degrees feel like steps. **Open underneath** leaves out everything below the steps, like a fire escape. |
@@ -127,6 +128,36 @@ Without a route, an enemy stands still until it sees or hears someone.
 - Drag or delete single points, or use **Remove route**.
 - Stairs from the Objects list are only used when they are set to work as stairs.
 
+### Movement area
+
+Without one, an enemy goes wherever it sees or hears someone.
+
+1. Click the enemy, then **Draw an area**. With several enemies selected, all of them get the same one.
+2. Drag a rectangle, as for a room.
+
+- The enemy never leaves the blue rectangle, but still shoots at what is outside. You only see the rectangle while the enemy is selected.
+- It has no height: the enemy can take stairs to other storeys, as long as they are inside.
+- The area moves along when you move or copy the enemy. **Draw it again**, or type **Width** and **Depth**, to change it.
+- Route points outside the area are left out. The check list tells you.
+
+### What enemies notice
+
+In the **Map** tab, under **Enemies notice**, set how far enemies see, hear shots and hear footsteps on this map, and how near comrades must be to be called. The numbers are units, a person is about 180 tall. Empty means no limit, `0` not at all.
+
+They are part of the map, so build it again after a change. If you type a number in the game's menu (`F2`), that one counts instead, on every map, until you use **Reset to default**.
+
+## Distances and sight
+
+The **Map** tab has **Enemy distances**. The numbers follow every change you make:
+
+- how far your start is from the nearest enemy, and how far an enemy is from its nearest comrade on average. Click the first number to see the two spawns.
+- how many comrades an enemy has within a **short** and a **medium** distance, and how many enemies have nobody that near. Type your own distances, in units. The editor remembers them for all maps.
+- which guards see a start, from where they stand or from a point on their route. Click one to go to it.
+
+Turn on **Measure** at the top to compare any two spawns, of players or enemies: click one, then `Shift`-click the other. The right side shows the distance, whether they can see each other and, if not, what is in the way. The line in the map is green for a free view and red for a blocked one.
+
+Walls, closed doors and solid objects block the view. Glass, plants, invisible blocks and objects you can walk through do not.
+
 ## Objectives
 
 Like the missions of the game: bombs to disarm, servers to hack and more. They are in the **Objectives** tab. Click one, then click in the map. A map without objectives stays a normal Tango Hunt: kill all enemies.
@@ -172,7 +203,7 @@ In the game, `Esc` shows what there is to do in this match and what is already d
 
 ## Sky
 
-Choose it at the bottom of the **Map** tab. You see it through windows and openings, and in rooms without a ceiling (turn off **Ceiling** on the room). The 3D view and **Test map** show it as it looks in the game.
+Choose it in the **Map** tab, under **Sky**. You see it through windows and openings, and in rooms without a ceiling (turn off **Ceiling** on the room). The 3D view and **Test map** show it as it looks in the game.
 
 | Sky | Used in the game by |
 |---|---|
@@ -250,7 +281,7 @@ Start `play.bat`. It is the only file you need, alone and with friends. A menu o
 | **Mode** | Objectives: do the tasks of the map. Tango Hunt: just kill all enemies. The game's own maps also have Bomb Disarm, Mission, and modes against each other, which need 2 players. |
 | **Enemies** | Normal: as set in the map maker. Few: half of them. Many: one on every enemy spawn. |
 | **Time limit** | As the map says, or your own |
-| **Enemies notice** | Four fields to type any whole number into, in units: how far enemies **see**, how far they hear **shots** and **footsteps**, and how near **comrades** must be to be called when one of them sees you. A person is about 180 units tall. An empty field (`Backspace`, `Delete`) means **no limit**, the default, as in the game itself: there a shot reaches every enemy on the map, and enemies near each other share everything they know. `0` means not at all. **Reset to default** empties all four. It counts at once, on every map, and is remembered. With friends, the host's setting counts. |
+| **Enemies notice** | Four fields to type any whole number into, in units: how far enemies **see**, how far they hear **shots** and **footsteps**, and how near **comrades** must be to be called when one of them sees you. A person is about 180 units tall. An empty field (`Backspace`, `Delete`) means **as the map says**, the default: the numbers from the map maker's **Map** tab, or no limit. Without a limit it is as in the game itself: a shot reaches every enemy on the map, and enemies near each other share everything they know. `0` means not at all. **Reset to default** empties all four. It counts at once, on every map, and is remembered. With friends, the host's setting counts. |
 | **Immortality** | On: shots, grenades and falls do nothing to you and your friends. For trying out a map. Not in the modes against each other. It goes off when you quit the game. |
 | **Friends can join** | `Yes` lets friends join you. See `PLAY-OVER-INTERNET.md`. |
 | **Play it now**, **Play it after this round** | Starts it. Friends in your game come along. |

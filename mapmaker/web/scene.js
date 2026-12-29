@@ -15,8 +15,9 @@ export async function loadLibrary(changed) {
   for (const m of a.models) lib.models.set(m.id, m);
 }
 
-function texture(file, grey = 0) {
-  const k = file + grey;
+// `down`: models count the height in a picture from its top, as Unreal does. The surfaces of rooms (solidMesh) count from the floor.
+function texture(file, grey = 0, down = false) {
+  const k = file + grey + down;
   if (!textures.has(k)) {
     const t = loader.load('assets/t/' + file, () => {
       if (grey) {                          // same fading as the game version's Desaturation setting
@@ -25,7 +26,7 @@ function texture(file, grey = 0) {
       }
       onLoad();
     });
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.flipY = !down;
     textures.set(k, t);
   }
   return textures.get(k);
@@ -85,7 +86,7 @@ const look = m => {
   if (m.wire && m.tex) return wireGlass(m);
   const see = ['Translucent', 'Additive', 'Modulate'].includes(m.blend);
   return new THREE.MeshLambertMaterial({
-    map: m.tex ? texture(m.tex) : null, color: m.color && !m.tex ? new THREE.Color(...m.color) : m.tex ? 0xffffff : see ? 0x9fb9c4 : 0x8d9297,
+    map: m.tex ? texture(m.tex, 0, true) : null, color: m.color && !m.tex ? new THREE.Color(...m.color) : m.tex ? 0xffffff : see ? 0x9fb9c4 : 0x8d9297,
     transparent: see, opacity: see ? .4 : 1, depthWrite: !see, alphaTest: m.blend === 'Masked' ? .4 : 0, side: m.two || see ? THREE.DoubleSide : THREE.FrontSide,
   });
 };

@@ -446,7 +446,9 @@ def make_t3d(data, lib, own={}):
     menu = simple_actor('TDXMenu', 'MapMenu', players[0]['x'], players[0]['y'], players[0]['z'] + 200, 0, ['Light=%d' % c.get('light', 5), 'Medium=%d' % c.get('medium', 0), 'Heavy=%d' % c.get('heavy', 0),
         'Spots=%d' % len(enemies), 'Minutes=%d' % (data.get('time') or 0), 'Modes="%s"' % ('TO' if data.get('mission') else 'T'),
         'Picks="%s"' % ';'.join('%d%s:%s' % (p['count'], 'z' * p.get('zone', False), ','.join(map(str, p['of']))) for p in (data.get('mission') or {}).get('picks', [])),
-        'Goals="%s"' % goals.todo(data.get('mission'))])
+        'Goals="%s"' % goals.todo(data.get('mission')),
+        *('%s=%d' % (p, (data.get('notice') or {}).get(k, -1)) for k, p in (('see', 'MapSee'), ('shots', 'MapShots'), ('steps', 'MapSteps'), ('calls', 'MapCalls'))),      # what enemies notice here; -1: no limit
+        *('Areas(%d)="%d,%d,%d,%d,%d"' % (k, a['n'], round(a['x']), round(a['y']), round(a['w'] / 2), round(a['d'] / 2)) for k, a in enumerate(data.get('areas', [])))])
     L += [s.replace("TakedownGame.Default__TDXMenu", 'TDXMenu.Default__TDXMenu') for s in menu]
     leaves = ['SlideLeaf_%d_%d' % (n, k) for n, d in enumerate(data.get('slideDoors', [])) for k in range(len(d['leaf']))]
     for n, points, *_ in patrols.routes(data):

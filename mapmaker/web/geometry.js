@@ -193,6 +193,7 @@ function rawBoxes(it) {
       break;
     case 'wall': out.push(box(it, 'wall', it.mat, 0, 0, h / 2, w, d, h)); break;
     case 'floor': out.push(box(it, 'floor', it.mat, 0, 0, -T / 2, w, d, T)); break;
+    case 'ceil': out.push(box(it, 'ceil', it.mat, 0, 0, it.h + T / 2, w, d, T)); break;      // z is the floor it hangs over, h how high its underside is
     case 'block': out.push(box(it, 'block', it.mat, 0, 0, h / 2, w, d, h)); break;
     case 'stairs': {
       const n = stairSteps(it), run = w / n;
@@ -292,10 +293,18 @@ export function snapToWall(items, x, y, z, reach = 90, skip = null) {
 
 const inside = (b, x, y, m = 0) => { const [lx, ly] = rot(x - b.c[0], y - b.c[1], -b.yaw); return Math.abs(lx) < b.h[0] + m && Math.abs(ly) < b.h[1] + m; };
 
-// Where an enemy with a route walks: its spawn, then its points. Between storeys the foot and the head of the best stairs are added:
+// The rectangle that an enemy never leaves: enemy.area = {x, y, w, d}, its middle counted from the enemy, so it goes where the enemy goes. It has no height:
+// an enemy may take stairs inside it. Without one the enemy goes anywhere.
+export const areaOf = e => e.area ? { x: e.x + e.area.x, y: e.y + e.area.y, w: e.area.w, d: e.area.d } : null;
+export const inArea = (e, q) => { const a = areaOf(e); return !a || Math.abs(q.x - a.x) <= a.w / 2 && Math.abs(q.y - a.y) <= a.d / 2; };
+export const areas = items => items.filter(i => i.type === 'enemy').map((e, n) => ({ n, ...areaOf(e) })).filter(a => a.w);
+// What enemies notice on this map, in units: map.notice = {see, shots, steps, calls}. Nothing: no limit, as in the game itself. The menu in the game (F2) can overrule it.
+export const NOTICE = { see: 'They see', shots: 'They hear shots', steps: 'Footsteps', calls: 'Call comrades' };
+
+// Where an enemy with a route walks: its spawn, then its points inside its area. Between storeys the foot and the head of the best stairs are added:
 // the game takes the straight line to a point overhead, so without them the enemy stands below it and gives up.
 export function route(items, enemy, boxes = solids(items)) {
-  const points = items.filter(i => i.type === 'point' && i.of === enemy.id); if (!points.length) return null;
+  const points = items.filter(i => i.type === 'point' && i.of === enemy.id && inArea(enemy, i)); if (!points.length) return null;
   const free = (x, y, z) => boxes.some(b => b.role !== 'wall' && b.role !== 'ceil' && inside(b, x, y) && Math.abs(b.c[2] + b.h[2] - z) < 8) && !boxes.some(b => inside(b, x, y, 34) && b.c[2] + b.h[2] > z + 30 && b.c[2] - b.h[2] < z + 175);
   const ends = climbs(items).map(s => [-1, 1].map(k => {
     const z = k < 0 ? s.z : s.z + s.h, at = d => { const [x, y] = rot(k * (s.w / 2 + d), 0, s.yaw || 0); return { x: s.x + x, y: s.y + y, z, stairs: s.id }; };
@@ -367,6 +376,11 @@ export function problems(map, sizeOf = () => null, ground = () => null) {
     const [x, y] = rot(s.x - o.x, s.y - o.y, -(o.yaw || 0));
     if (Math.abs(x) < size[0] / 2 + 34 && Math.abs(y) < size[1] / 2 + 34) say(`${s.type === 'player' ? 'A player' : 'An enemy'} spawn touches an object and may end up standing on it. Move it a little.`, s.id, false);
   }
+  for (const e of enemies) if (e.area) {
+    if (!inArea(e, e)) say('An enemy starts outside its movement area. It can walk in, but not anywhere else.', e.id, false);
+    if (items.some(q => q.type === 'point' && q.of === e.id && !inArea(e, q))) say('A route leaves the movement area of its enemy: the points outside are left out.', e.id, false);
+    else if (route(items, e, boxes)?.stops.some(q => !inArea(e, q))) say('The stairs on a route are outside the movement area of its enemy. The enemy will stop. Make the area bigger.', e.id, false);
+  }
   for (const r of routes(items)) if (r.lost) say('A route changes storey without stairs that lead there. The enemy will stop. Stairs from the Objects list only count when they are set to work as stairs (Works as).', r.lost, false);
   for (const q of items.filter(i => i.type === 'point')) {
     if (!onFloor(q)) say('A route point is not on a floor.', q.id);
@@ -405,5 +419,5 @@ export function problems(map, sizeOf = () => null, ground = () => null) {
 // Everything the exporter needs, already worked out.
 export function compile(map) {
   const k = SKIES[map.sky];
-  return { ...map, items: map.items.map(i => i.type === 'door' && !slides(i) ? { ...i, drop: doorDrop(map, i) } : i), mission: mission(map), game: gameUrl(map), sky: k ? { key: map.sky, dome: k.dome, material: k.material, light: k.sun.slice(0, 2), sun: map.sun === false ? null : k.sun } : null, doorTypes: Object.fromEntries(Object.entries(DOORS).filter(([, d]) => !d.slide)), slideDoors: slideDoors(map.items), routes: routes(map.items), climbs: climbs(map.items).map(({ x, y, z, w, d, h, yaw, n, prop }) => ({ x, y, z, w, d, h, yaw: yaw || 0, n: stairSteps({ h, n }), prop: !!prop, ramp: !!ramp({ w, h, n }) })), breaks: map.items.filter(i => i.type === 'prop').map((it, n) => breakable(it) ? { n, kit: BREAKS[it.model] || null, damage: toughness(it) } : null).filter(Boolean), breakKits: BREAKS, weapons: map.items.filter(i => i.type === 'enemy').map((e, n) => ({ n, loadout: WEAPONS[e.weapon] && loadout(e.weapon) })).filter(w => w.loadout), solids: solids(map.items), lights: lights(map.items) };
+  return { ...map, items: map.items.map(i => i.type === 'door' && !slides(i) ? { ...i, drop: doorDrop(map, i) } : i), mission: mission(map), game: gameUrl(map), sky: k ? { key: map.sky, dome: k.dome, material: k.material, light: k.sun.slice(0, 2), sun: map.sun === false ? null : k.sun } : null, doorTypes: Object.fromEntries(Object.entries(DOORS).filter(([, d]) => !d.slide)), slideDoors: slideDoors(map.items), areas: areas(map.items), routes: routes(map.items), climbs: climbs(map.items).map(({ x, y, z, w, d, h, yaw, n, prop }) => ({ x, y, z, w, d, h, yaw: yaw || 0, n: stairSteps({ h, n }), prop: !!prop, ramp: !!ramp({ w, h, n }) })), breaks: map.items.filter(i => i.type === 'prop').map((it, n) => breakable(it) ? { n, kit: BREAKS[it.model] || null, damage: toughness(it) } : null).filter(Boolean), breakKits: BREAKS, weapons: map.items.filter(i => i.type === 'enemy').map((e, n) => ({ n, loadout: WEAPONS[e.weapon] && loadout(e.weapon) })).filter(w => w.loadout), solids: solids(map.items), lights: lights(map.items) };
 }

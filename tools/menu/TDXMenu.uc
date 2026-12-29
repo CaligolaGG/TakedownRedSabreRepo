@@ -19,6 +19,8 @@ var() int Light, Medium, Heavy, Spots, Minutes;
 var() string Modes;
 var() string Picks;                     // objectives of which only some take part: how many:which ones;...   for example 2:0,3,5   z after the number: extraction zones
 var() string Goals;                     // what there is to do:  kind:which ones;...   for example Bomb:0,3;Papers:5;Kill:;Extract:7
+var() int MapSee, MapShots, MapSteps, MapCalls;      // what enemies notice on this map, see SightReach; -1: no limit
+var() array<string> Areas;              // spots whose enemy stays in a rectangle:  spot,x,y,half its width,half its depth
 var string Todo;                        // what there is to do in this match:  kind,done,all/...
 var bool bFoes;                         // there were enemies
 var array<int> Out;                     // the ones that are not in this match
@@ -128,6 +130,7 @@ simulated event PostBeginPlay()
 		$ ";" $ (WorldInfo.NetMode == NM_Standalone ? 0 : 1);
 
 
+	SightReach = MapSee; ShotReach = MapShots; StepReach = MapSteps; CallReach = MapCalls;      // until TDXMenuUI.Reach says something else
 	Rules();
 	CountTodo();
 	Publish();
@@ -374,9 +377,25 @@ function Foes(TDTangoHuntGame G, int N, class<Pawn> Kind, int Freq)
 		B = Spawn(class'TDXBrain'); B.Menu = self;
 		G.SetTeam(B, G.Teams[1], false);
 		G.RestartPlayer(B);
+		Fence(B);
 		if (TDPawn(B.Pawn) != none) TDPawn(B.Pawn).ApplyLoadout(G.GetLoadout(Freq * FRand()));
 	}
 	G.bRandomStarts = false;
+}
+
+/** Tells an enemy which rectangle it never leaves. That belongs to the spot where it starts, Enemy_n. */
+function Fence(TDXBrain B)
+{
+	local TDTeamPlayerStart S, Best;
+	local int i;
+	local float D;
+
+	if (Areas.Length == 0 || B.Pawn == none) return;
+	foreach WorldInfo.AllNavigationPoints(class'TDTeamPlayerStart', S)
+		if (Best == none || VSizeSq(S.Location - B.Pawn.Location) < D) { Best = S; D = VSizeSq(S.Location - B.Pawn.Location); }
+	if (Best == none) return;
+	for (i = 0; i < Areas.Length; i++)
+		if (("Enemy_" $ Bit(Areas[i], 0)) ~= string(Best.Name)) { B.Stay(int(Bit(Areas[i], 1)), int(Bit(Areas[i], 2)), int(Bit(Areas[i], 3)), int(Bit(Areas[i], 4))); return; }
 }
 
 /** Missions make their enemies through the map's logic, parts of which may be loaded later. */
@@ -772,6 +791,10 @@ simulated event PostRenderFor(PlayerController PC, Canvas C, vector CameraPositi
 defaultproperties
 {
 	bPostRenderIfNotVisible=true
+	MapSee=-1
+	MapShots=-1
+	MapSteps=-1
+	MapCalls=-1
 	ShotReach=-1
 	StepReach=-1
 	SightReach=-1

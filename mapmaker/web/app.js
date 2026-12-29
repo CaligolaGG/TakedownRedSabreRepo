@@ -4,6 +4,7 @@ import { TransformControls } from './vendor/TransformControls.js';
 import * as G from './geometry.js';
 import * as S from './scene.js';
 import { playTest } from './play.js';
+import { sight, hidden, apart, distances } from './sight.js';
 
 const $ = id => document.getElementById(id), { V, lib } = S;
 const h = (tag, attrs = {}, ...kids) => {
@@ -16,7 +17,7 @@ const store = { get: (k, d) => { try { return JSON.parse(localStorage['tdx.' + k
 // ---------- the map ----------
 let map, selected = null, nextId = 1, dirty = false;
 const past = [], future = [];
-const ui = { view: '2d', level: 0, tab: 'build', gizmo: 'move', tool: null, ceil: false, walls: true, upper: true, snap: 32, text: '', group: '', from: '', carry: store.get('carry', true), door: 'Plywood', weapon: '', around: store.get('around', 'view') };
+const ui = { view: '2d', level: 0, tab: 'build', gizmo: 'move', tool: null, ceil: false, walls: true, upper: true, snap: 32, text: '', group: '', from: '', carry: store.get('carry', true), door: 'Plywood', weapon: '', around: store.get('around', 'view'), measure: false, near: store.get('near', [500, 1000]), open: { enemies: true, distances: true, check: true, ...store.get('open', {}) } };      // open: which parts of the Map tab are unfolded
 const base = () => G.levelBase(map, ui.level), cutAt = () => base() + 190, flags = () => map.items.filter(i => i.type === 'flag');      // cutAt: how high the top view of one of the game's maps looks into it
 const item = id => map.items.find(i => i.id === id);
 const sel = () => item(selected);
@@ -25,7 +26,7 @@ const sel = () => item(selected);
 let extra = new Set();                        // other selected things besides `selected`
 const picks = () => [sel(), ...[...extra].map(item)].filter(Boolean);
 const isPicked = id => id === selected || extra.has(id);
-const BIG = ['room', 'floor'];
+const BIG = ['room', 'floor', 'ceil'], lift = it => it.type === 'ceil' ? it.h : 0;       // lift: a ceiling belongs to the floor below it but is seen and grabbed up there
 // What stands in a room: everything whose middle is inside it, and the doors and openings in its walls.
 function contents(room) {
   return map.items.filter(i => {
@@ -42,7 +43,7 @@ function together() {
 }
 const tidy = v => Math.round(v * 100) / 100;
 function turn(list, a, c) {
-  for (const it of list) { const [x, y] = G.rot(it.x - c.x, it.y - c.y, a); it.x = tidy(c.x + x); it.y = tidy(c.y + y); if ('yaw' in it) it.yaw = tidy(((it.yaw + a) % 360 + 360) % 360); }
+  for (const it of list) { const [x, y] = G.rot(it.x - c.x, it.y - c.y, a); it.x = tidy(c.x + x); it.y = tidy(c.y + y); if (it.area && list.length > 1 && a % 90 === 0) { const q = it.area, [u, v] = G.rot(q.x, q.y, a), flip = a % 180 !== 0; it.area = { x: tidy(u), y: tidy(v), w: flip ? q.d : q.w, d: flip ? q.w : q.d }; } if ('yaw' in it) it.yaw = tidy(((it.yaw + a) % 360 + 360) % 360); }
 }
 function pivot() {                             // a room turns round its own middle, a group round the middle of the group
   const l = picks(); if (l.length === 1) return { x: l[0].x, y: l[0].y };
@@ -67,6 +68,7 @@ const KINDS = {
   room: { label: 'Room', help: 'Drag a rectangle', draw: 'rect', make: () => ({ type: 'room', yaw: 0, w: 640, d: 640, h: G.HEIGHT, hasFloor: true, hasCeil: true, lamps: 1, floor: 'FloorTile', wall: 'SmoothConcrete', ceil: 'CeilingPanel' }) },
   wall: { label: 'Wall', help: 'Drag a line', draw: 'line', make: () => ({ type: 'wall', yaw: 0, w: 320, d: 16, h: G.HEIGHT, mat: 'SmoothConcrete' }) },
   floor: { label: 'Floor or platform', help: 'Drag a rectangle', draw: 'rect', make: () => ({ type: 'floor', yaw: 0, w: 320, d: 320, h: 16, mat: 'FloorTile' }) },
+  ceil: { label: 'Ceiling', help: 'Drag a rectangle', draw: 'rect', make: () => ({ type: 'ceil', yaw: 0, w: 320, d: 320, h: G.HEIGHT, mat: 'CeilingPanel' }) },
   door: { label: 'Door', help: 'Click on a wall. Hinged or sliding', make: () => ({ type: 'door', yaw: 0, ...(ui.door === 'Plywood' ? {} : { kind: ui.door }) }) },
   opening: { label: 'Opening', help: 'Doorway, window or floor hole', make: () => ({ type: 'opening', yaw: 0, w: 148, d: 96, h: 250 }) },
   stairs: { label: 'Stairs', help: 'One storey up, cuts the floor above', make: () => ({ type: 'stairs', yaw: 0, w: 528, d: 144, h: G.STOREY, mat: 'OldConcrete', cut: true }) },
@@ -82,12 +84,21 @@ const ICONS = {
   'goal:Bomb': 'M4 9h16v10H4zM8 9V6h8v3M7 13h5M15 13v3M18 13v3', 'goal:Server': 'M6 2h12v20H6zM6 8h12M6 14h12M9 5h3M9 11h3M9 17h3', 'goal:Disk': 'M4 7h16v11H4zM4 14h16M16 16h1M9 3l2 4M15 3l-2 4', 'goal:Panel': 'M5 3h14v18H5zM8 6h8v5H8zM8 15h2M12 15h2M8 18h2M12 18h2',
   'goal:Satellite': 'M4 4c0 9 7 16 16 16zM12 12l5-5M17 3a4 4 0 0 1 4 4', 'goal:Case': 'M3 8h18v12H3zM9 8V5h6v3M3 13h18', 'goal:Papers': 'M3 6h7l2 2h9v11H3zM7 12h10M7 15h7', 'goal:Hostage': 'M12 3a3 3 0 1 1 0 6 3 3 0 0 1 0-6M6 21c0-10 12-10 12 0M8 16h8', 'goal:Extract': 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18M12 7v9M8 12l4 4 4-4',
   eye: 'M2 12c5-8 15-8 20 0-5 8-15 8-20 0M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6', eyeOff: 'M2 12c5-8 15-8 20 0-5 8-15 8-20 0M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6M4 20L20 4',
-  room: 'M3 5h18v14H3zM10 19v-5h4v5', wall: 'M3 9h18v6H3zM9 9v6M15 9v6', floor: 'M2 12l10-6 10 6-10 6z', door: 'M6 21V3h12v18M15 12h1', opening: 'M3 21V4h18v17M9 21v-9h6v9',
+  room: 'M3 5h18v14H3zM10 19v-5h4v5', wall: 'M3 9h18v6H3zM9 9v6M15 9v6', floor: 'M2 12l10-6 10 6-10 6z', ceil: 'M2 8l10-5 10 5-10 5zM2 8v13M22 8v13M12 13v5', door: 'M6 21V3h12v18M15 12h1', opening: 'M3 21V4h18v17M9 21v-9h6v9',
   flag: 'M6 22V3M6 4l13 3-4 3.500 4 3.500-13 3', stairs: 'M3 20h5v-4h5v-4h5V8h3', block: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9', light: 'M12 3a6 6 0 0 1 3 11v3H9v-3a6 6 0 0 1 3-11M10 20h4', player: 'M12 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6M5 21c0-9 14-9 14 0', enemy: 'M12 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6M5 21c0-9 14-9 14 0M9 21l3-4 3 4',
 };
 const icon = (k, color = 'currentColor') => { const s = h('span'); s.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="${ICONS[k]}"/></svg>`; return s.firstChild; };
 const route = e => map.items.filter(i => i.type === 'point' && i.of === e.id);
 const drawRoute = e => { setTool({ key: 'route', of: e.id, make: () => ({ type: 'point', of: e.id }) }); hint('Click where the enemy should walk next. For stairs, switch the storey and go on clicking. Esc when done.'); };
+// The rectangle that these enemies never leave. The same for all of them, each keeps it as counted from itself.
+const drawArea = l => { const ids = l.map(e => e.id); setTool({ key: 'area', of: ids[0], all: ids, draw: 'rect', help: 'Drag a rectangle that the enemy will not leave,', make: () => ({ type: 'area', yaw: 0, h: 8 }),
+  done: r => { for (const e of ids.map(item)) if (e) e.area = { x: tidy(r.x - e.x), y: tidy(r.y - e.y), w: r.w, d: r.d }; } }); };
+function areaFields(l) {
+  const n = l.filter(e => e.area).length, one = l.length === 1 && l[0], size = (label, k) => field(label, h('input', { type: 'number', step: 8, min: 64, value: Math.round(one.area[k]), onchange: e => { const v = parseFloat(e.target.value); v > 0 ? edit(() => { one.area = { ...one.area, [k]: clamp(v, 64, 16000) }; }) : renderPanel(); } }));
+  return [h('h4', { textContent: 'Movement area' }), h('p', { className: 'dim', textContent: !n ? 'No limit: goes wherever it sees or hears someone.' : one ? 'Never leaves the blue rectangle, on any storey: it can take stairs inside it. It still shoots at what is outside.' : `${n} of ${l.length} have one.` }),
+    ...(one?.area ? [size('Width', 'w'), size('Depth', 'd')] : []),
+    h('div', { className: 'row' }, h('button', { textContent: n ? 'Draw it again' : 'Draw an area', onclick: () => drawArea(l) }), ...(n ? [h('button', { textContent: 'Remove area', onclick: () => edit(() => { for (const e of l) delete e.area; }) })] : []))];
+}
 const titleOf = it => it.type === 'prop' ? lib.models.get(it.model)?.name || 'Missing object' : it.type === 'goal' ? G.GOALS[it.kind]?.name || 'Objective' : it.type === 'flag' ? it.name : KINDS[it.type].label;
 
 const setLevelBox = () => { ui.level = 0; $('level').value = 1; };
@@ -133,7 +144,7 @@ oPersp.addEventListener('change', () => {
 });
 const grid = new THREE.Group(); scene.add(grid);
 { const a = new THREE.GridHelper(12800, 200, 0x2a2e33, 0x2a2e33), b = new THREE.GridHelper(12800, 40, 0x6d5a35, 0x3a4047); b.position.y = .5; grid.add(a, b); }
-const content = new THREE.Group(), ghost = new THREE.Group(), outlines = new THREE.Group(), routeLines = new THREE.Group(); scene.add(content, ghost, outlines, routeLines);
+const content = new THREE.Group(), ghost = new THREE.Group(), outlines = new THREE.Group(), routeLines = new THREE.Group(), areaMarks = new THREE.Group(), sightLine = new THREE.Group(); scene.add(content, ghost, outlines, routeLines, areaMarks, sightLine);
 const gizmo = new TransformControls(top, canvas), handle = new THREE.Object3D(); scene.add(handle, gizmo.getHelper()); gizmo.setSize(.8);
 // One more handle for resizing in 3D: a white cube off the corner that changes all sizes at once. The control's own one sits in the middle, between all the others, and is hard to hit.
 { const g = gizmo.getHelper().children.find(c => c.gizmo?.scale && c.picker?.scale), at = .42;
@@ -195,6 +206,10 @@ function rebuild() {
       add(-a * .7, 0, a * .7, 0); add(a * .7, 0, a * .7 - 40, -30); add(a * .7, 0, a * .7 - 40, 30);
       const m = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)), edgeM);
       m.position.copy(V(it.x, it.y, it.z)); m.rotation.y = -it.yaw * Math.PI / 180; m.userData.role = 'mark'; g.add(m);
+    } else if (it.type === 'ceil') {          // while ceilings are hidden: its outline, and a cross in the middle to grab it by
+      const [a, b] = [it.w / 2, it.d / 2], s = Math.min(28, a, b), p = [[-a, -b, a, -b], [a, -b, a, b], [a, b, -a, b], [-a, b, -a, -b], [-s, -s, s, s], [-s, s, s, -s], [-s, -s, s, -s], [s, -s, s, s], [s, s, -s, s], [-s, s, -s, -s]].flatMap(([x, y, u, v]) => [x, 0, y, u, 0, v]);
+      const m = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)), edgeM), pick = new THREE.Mesh(new THREE.BoxGeometry(s * 2, 4, s * 2), hiddenM);
+      for (const o of [m, pick]) { o.position.copy(V(it.x, it.y, it.z + it.h)); o.rotation.y = -it.yaw * Math.PI / 180; o.userData.role = 'mark'; o.userData.instead = true; g.add(o); }
     } else if (it.type === 'opening') {
       const m = new THREE.LineSegments(edgeG, edgeM); m.scale.set(it.w, it.h, it.d); m.position.copy(V(it.x, it.y, it.z + it.h / 2)); m.rotation.y = -it.yaw * Math.PI / 180; g.add(m);
       const pick = new THREE.Mesh(cubeG, hiddenM); pick.scale.copy(m.scale); pick.position.copy(m.position); pick.rotation.copy(m.rotation); g.add(pick);
@@ -205,6 +220,7 @@ function rebuild() {
 }
 const routeM = new THREE.LineDashedMaterial({ color: 0xff9a7d, dashSize: 24, gapSize: 12, depthTest: false, transparent: true }), pointM = new THREE.MeshBasicMaterial({ color: 0xff9a7d }), pointG = new THREE.CylinderGeometry(20, 20, 10, 20), arrowG = new THREE.ConeGeometry(11, 22, 3).rotateZ(-Math.PI / 2);
 const bulbG = new THREE.SphereGeometry(14, 14, 10), bulbM = new THREE.MeshBasicMaterial({ color: 0xffe9a8 }), cubeG = new THREE.BoxGeometry(), edgeG = new THREE.EdgesGeometry(cubeG), edgeM = new THREE.LineBasicMaterial({ color: 0x63c5da }), hiddenM = new THREE.MeshBasicMaterial({ transparent: true, opacity: .08, color: 0x63c5da, depthWrite: false });
+const areaM = new THREE.LineBasicMaterial({ color: 0x5aa9ff, depthTest: false, depthWrite: false, transparent: true }), areaF = new THREE.MeshBasicMaterial({ color: 0x5aa9ff, depthTest: false, depthWrite: false, transparent: true, opacity: .12 });
 const slideM = new THREE.LineBasicMaterial({ color: 0x63c5da, depthTest: false, transparent: true });
 const leaves = new Map();                    // one copy per kind of door, loaded when first needed
 async function loadLeaf(kind) { const l = await S.doorLeaf(kind); l.userData = {}; leaves.set(kind, l); }
@@ -235,6 +251,9 @@ function goalObject(it) {
 const plainBack = new THREE.Color(0x17191c);
 function background() { scene.background = ui.view !== '2d' && G.SKIES[map?.sky] ? S.sky(map.sky, draw) : plainBack; grid.visible = scene.background === plainBack; draw(); }
 function setSky(k) { if (k) map.sky = k; else delete map.sky; setDirty(true); background(); renderMenu(); }
+function ceilings() {                        // drawn ones also show while they are selected
+  for (const it of map.items) if (it.type === 'ceil') { const on = ui.view !== '2d' && (ui.ceil || isPicked(it.id)); for (const c of groups.get(it.id)?.children || []) c.visible = c.userData.instead ? !on : on; }
+}
 function visibility() {                      // the top view shows one storey, without ceilings
   const flat = ui.view === '2d', lo = base() - 200, hi = map.stock ? cutAt() : base() + G.STOREY - 40;
   // The game's maps have no separate ceilings: the top view is cut open at breast height, and so is the 3D view without the upper storeys.
@@ -245,11 +264,11 @@ function visibility() {                      // the top view shows one storey, w
     const g = groups.get(it.id); g.visible = map.stock && it.type === 'prop' ? (([a, b]) => a < hi + (flat ? 0 : 60) && (b > lo + 150 || !flat) || !flat && ui.upper)(tall(it)) : shown(it.z);
     if (it.type === 'wall' && !ui.walls) g.visible = false;
     for (const c of g.children) {
-      if (c.userData.role === 'ceil') c.visible = !flat && ui.ceil;
+      if (c.userData.role === 'ceil' && it.type === 'room') c.visible = !flat && ui.ceil;
       if (c.userData.role === 'wall') c.visible = ui.walls && (!flat || c.position.y - c.geometry.boundingBox.max.y < base() + 150);    // no lintels from above, so doorways show
     }
   }
-  background();
+  ceilings(); background();
   for (const l of routeLines.children) { const e = item(l.userData.id); l.visible = !flat ? groups.get(e.id).visible : [e, ...route(e)].some(q => shown(q.z)); }
   grid.position.y = base() - (flat ? G.T + 1 : .5); draw();
 }
@@ -273,12 +292,17 @@ function groundOf(q) {
 }
 function mark() {
   const it = sel(); outlines.children.forEach(o => { o.geometry.dispose(); o.material.dispose(); }); outlines.clear();
+  areaMarks.clear(); ceilings();
+  for (const e of tool?.all ? tool.all.map(item) : picks()) {             // where the selected enemies may go, seen through everything
+    const a = e?.type === 'enemy' && G.areaOf(e); if (!a) continue;
+    for (const [G3, m, n] of [[cubeG, areaF, 7], [edgeG, areaM, 8]]) { const o = G3 === cubeG ? new THREE.Mesh(G3, m) : new THREE.LineSegments(G3, m); o.scale.set(a.w, 2, a.d); o.position.copy(V(a.x, a.y, (ui.view === '2d' ? base() : e.z) + 6)); o.renderOrder = n; areaMarks.add(o); }
+  }
   if (it) for (const i of together()) {
     const g = groups.get(i.id); if (!g || !g.visible) continue; g.updateMatrixWorld(true);
     const o = new THREE.Box3Helper(new THREE.Box3().setFromObject(g).expandByScalar(3), isPicked(i.id) ? 0xe0a13a : 0x7d8ea0); o.updateMatrixWorld(true); outlines.add(o);
   }
   if (it && !ui.tool && !dragging) {
-    handle.position.copy(V(it.x, it.y, it.z)); handle.scale.set(1, 1, 1);
+    handle.position.copy(V(it.x, it.y, it.z + lift(it))); handle.scale.set(1, 1, 1);
     const m = new THREE.Matrix4(); S.matrix(it, [1, 1, 1]).decompose(new THREE.Vector3(), handle.quaternion, new THREE.Vector3()); m.identity();
     let mode = ui.gizmo; if (mode === 'scale' && (!resizable(it) || extra.size) || mode === 'rotate' && !('yaw' in it)) mode = 'move';
     gizmo.setMode({ move: 'translate', rotate: 'rotate', scale: 'scale' }[mode]); gizmo.setSpace(mode === 'move' ? 'world' : 'local');
@@ -287,7 +311,7 @@ function mark() {
   } else if (!dragging) gizmo.detach();
   draw();
 }
-const resizable = it => ['room', 'wall', 'floor', 'block', 'stairs', 'opening', 'prop'].includes(it.type);
+const resizable = it => ['room', 'wall', 'floor', 'ceil', 'block', 'stairs', 'opening', 'prop'].includes(it.type), thin = it => it.type === 'floor' || it.type === 'ceil';      // thin: always as thick as a floor
 const snapV = v => Math.round(v / ui.snap) * ui.snap, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 const shift = (list, dx, dy, dz = 0) => { dx = snapV(dx); dy = snapV(dy); dz = Math.round(dz / 8) * 8; for (const i of list) { i.x = tidy(i.x + dx); i.y = tidy(i.y + dy); i.z += dz; } };
@@ -303,7 +327,7 @@ function oneSide(it, s) {
   const real = prop ? S.dims(info) : null, size = prop ? [s.sx ?? 1, s.sy ?? 1, s.sz ?? 1].map((k, i) => k * real[i]) : [s.w, s.d, s.h], back = handle.quaternion.clone().invert();
   const from = gizmo.pointStart.clone().applyQuaternion(back), to = gizmo.pointEnd.clone().applyQuaternion(back), at = V(s.x, s.y, s.z); Object.assign(it, s);
   for (const [name, k] of [['x', 0], ['z', 1], ['y', 2]]) {                 // the handle's axes, and which size they stand for
-    if (!gizmo.axis?.includes(name.toUpperCase()) || k === 2 && it.type === 'floor' || real && real[k] < 1) continue;
+    if (!gizmo.axis?.includes(name.toUpperCase()) || k === 2 && thin(it) || real && real[k] < 1) continue;
     const side = from[name] < 0 ? -1 : 1, dir = new THREE.Vector3(+(name === 'x'), +(name === 'y'), +(name === 'z')).applyQuaternion(handle.quaternion), up = k === 2;
     const main = ['x', 'y', 'z'].find(a => Math.abs(dir[a]) > .999), grid = up ? 8 : ui.snap, reach = up ? (side > 0 ? size[k] : 0) : size[k] / 2;       // from the origin to that side
     let grow = (to[name] - from[name]) * side;
@@ -321,10 +345,10 @@ gizmo.addEventListener('objectChange', () => {
   const it = sel(), s = dragging?.start; if (!it || !s) return;
   if (dragging.list.length > 1 && gizmo.mode !== 'scale') {        // a group moves and turns as one piece
     const was = dragging.list.map(i => Object.assign(item(i.id), i));
-    if (gizmo.mode === 'translate') shift(was, handle.position.x - s.x, handle.position.z - s.y, ui.view === '2d' ? 0 : handle.position.y - s.z);
+    if (gizmo.mode === 'translate') shift(was, handle.position.x - s.x, handle.position.z - s.y, ui.view === '2d' ? 0 : handle.position.y - s.z - lift(s));
     else { const q = ui.snap > 1 ? 15 : 1; turn(was, Math.round((S.angles(handle.quaternion).yaw - (s.yaw || 0)) / q) * q, dragging.c); }
   } else if (gizmo.mode === 'translate') {
-    it.x = snapV(handle.position.x); it.y = snapV(handle.position.z); it.z = ui.view === '2d' ? s.z : Math.round(handle.position.y / 8) * 8;
+    it.x = snapV(handle.position.x); it.y = snapV(handle.position.z); const up = Math.round(handle.position.y / 8) * 8; if (ui.view !== '2d') { if (it.type === 'ceil') it.h = Math.max(8, up - s.z); else it.z = up; } else it.z = s.z;
     if (it.type === 'door') { Object.assign(it, wallSpot(it.x, it.y, it.z, it.id) || {}); roomy(it); }
   } else if (gizmo.mode === 'rotate') {
     const a = S.angles(handle.quaternion), q = v => ui.snap > 1 ? Math.round(v / 15) * 15 % 360 : v;
@@ -333,7 +357,7 @@ gizmo.addEventListener('objectChange', () => {
   else {
     const k = handle.scale; Object.assign(it, { x: s.x, y: s.y, z: s.z });
     if (it.type === 'prop') { const fine = gizmo.axis === 'XYZ' ? 100 : 20, r = v => clamp(Math.round(v * fine) / fine, .1, 10); it.sx = r((s.sx ?? 1) * k.x); it.sy = r((s.sy ?? 1) * k.z); it.sz = r((s.sz ?? 1) * k.y); }
-    else { const r = v => Math.max(8, Math.round(v / 8) * 8); it.w = r(s.w * k.x); it.d = r(s.d * k.z); if (it.type !== 'floor') it.h = r(s.h * k.y); }
+    else { const r = v => Math.max(8, Math.round(v / 8) * 8); it.w = r(s.w * k.x); it.d = r(s.d * k.z); if (!thin(it)) it.h = r(s.h * k.y); }
   }
   rebuild(); renderPanel();
 });
@@ -382,11 +406,11 @@ function setTool(t) {
   document.querySelectorAll('[data-key]').forEach(b => b.classList.toggle('on', b.dataset.key === ui.tool)); mark(); hint(); renderPanel();
 }
 function hint(t) {
-  $('hint').textContent = t || (tool ? tool.group ? `Click to place the copy (${tool.group.length} things). R turns it. Esc to stop.` : tool.draw ? `${KINDS[tool.key].help} on the grid. Esc to stop.` : 'Click to place. R turns it, Shift+R by 15°. Esc to stop.'
+  $('hint').textContent = t || (tool ? tool.group ? `Click to place the copy (${tool.group.length} things). R turns it. Esc to stop.` : tool.draw ? `${tool.help || KINDS[tool.key].help} on the grid. Esc to stop.` : 'Click to place. R turns it, Shift+R by 15°. Esc to stop.'
     : ui.view === '2d' ? 'Click selects, drag moves. Drag a rectangle or Shift-click for several. Right mouse pans, wheel zooms.' : 'Click to select, drag to move. Right mouse turns the view, middle pans, wheel zooms.');
 }
 // The first solid surface under the mouse (or along another ray): the thing, the point, which way it faces, and what part of a room it is.
-const SOLID = ['room', 'wall', 'floor', 'block', 'stairs', 'prop'];
+const SOLID = ['room', 'wall', 'floor', 'ceil', 'block', 'stairs', 'prop'];
 function surface(leave, by = ray) {
   if (by === ray) content.updateMatrixWorld();
   for (const hit of by.intersectObjects(content.children, true)) {
@@ -398,8 +422,11 @@ function surface(leave, by = ray) {
 }
 // Where a new thing goes, after aim(). In 3D that is what the mouse points at: on top of it, or on the floor in front of it. The top view keeps to the chosen storey
 // and the objects that work as a floor. People and stairs don't go on furniture. -> {x, y, z, hit}
-const NOT_ON_THINGS = ['player', 'enemy', 'point', 'stairs', 'room', 'wall', 'opening', 'door'], downward = new THREE.Raycaster();
+const NOT_ON_THINGS = ['player', 'enemy', 'point', 'stairs', 'room', 'ceil', 'wall', 'opening', 'door'], downward = new THREE.Raycaster();
 function spot(type) {
+  if (type === 'ceil' && ui.view !== '2d') {     // pointing at a wall means its upper edge
+    const w = surface(i => i.type === 'prop' || i.type === 'ceil'); if (w?.role === 'wall') { const { z, h } = w.it, top = w.n.y > .6, g = top ? { x: w.p.x, y: w.p.z } : ground(z + h) || { x: w.p.x, y: w.p.z }; return { ...g, z, h, hit: w }; }
+  }
   const flat = ui.view === '2d', leave = i => i.type === 'prop' && !i.as && (flat || NOT_ON_THINGS.includes(type)), hit = surface(leave), g = ground(base());
   const level = z => { const l = G.levelBase(map, G.levelOf(map, z)); return Math.abs(z - l) < 8 ? l : Math.round(z); };       // thin layers on a floor don't lift a new room
   if (flat) return g && { ...g, z: hit?.it.as && hit.n.y > .6 && hit.p.y > base() - 60 && hit.p.y < base() + G.STOREY - 40 ? Math.round(hit.p.y) : base() };
@@ -442,7 +469,12 @@ function shape(a, b, z) {                    // the piece drawn between two poin
   if (tool.draw === 'line') {
     const dx = b.x - a.x, dy = b.y - a.y; it.w = Math.hypot(dx, dy); it.yaw = (Math.round(Math.atan2(dy, dx) * 180 / Math.PI * 10) / 10 + 360) % 360; if (it.w < 16) return null;
   } else { it.w = Math.abs(b.x - a.x); it.d = Math.abs(b.y - a.y); if (it.w < 32 || it.d < 32) return null; }
-  it.x = (a.x + b.x) / 2; it.y = (a.y + b.y) / 2; return it;
+  it.x = (a.x + b.x) / 2; it.y = (a.y + b.y) / 2; if (it.type === 'ceil') it.h = dragging?.h || wallTop(it) || it.h; return it;
+}
+// How high a ceiling hangs: on the tallest wall in or around its rectangle, or on top of a room that has none.
+function wallTop(it) {
+  const near = i => Math.abs(i.z - it.z) < 60 && Math.abs(i.x - it.x) < it.w / 2 + 40 && Math.abs(i.y - it.y) < it.d / 2 + 40;
+  return Math.max(0, ...map.items.filter(i => i.type === 'wall' && i.h > 180 && near(i) || i.type === 'room' && !i.hasCeil && Math.abs(i.z - it.z) < 60 && Math.abs(i.x - it.x) < i.w / 2 && Math.abs(i.y - it.y) < i.d / 2).map(i => i.z + i.h - it.z));
 }
 let ghostKey = '';
 function showGhost(it) {
@@ -454,7 +486,7 @@ function ghostOf(it, k) {
   if (['player', 'enemy', 'door', 'goal', 'flag'].includes(it.type)) { const o = it.type === 'flag' ? S.flag() : it.type === 'goal' ? goalObject(it) : it.type === 'door' ? doorObject(it.kind) : S.figure(it.type); o.position.copy(V(it.x, it.y, it.z)); o.rotation.y = -(it.yaw || 0) * Math.PI / 180; ghost.add(o); return; }
   const box = (c, h, yaw, fill = true) => { for (const [G3, m, n] of fill ? [[cubeG, ghostF, 10], [edgeG, ghostM, 11]] : [[edgeG, ghostM, 11]]) {
     const o = G3 === cubeG ? new THREE.Mesh(G3, m) : new THREE.LineSegments(G3, m); o.scale.set(h[0] * 2, h[2] * 2, h[1] * 2); o.position.copy(V(...c)); o.rotation.y = -(yaw || 0) * Math.PI / 180; o.renderOrder = n; ghost.add(o); } };
-  const hh = it.type === 'floor' ? 16 : it.h || 28, up = it.type === 'floor' ? -8 : it.type === 'light' ? 0 : hh / 2;
+  const hh = thin(it) ? 16 : it.h || 28, up = it.type === 'ceil' ? it.h + 8 : it.type === 'floor' ? -8 : it.type === 'light' ? 0 : hh / 2;
   if (it.type !== 'stairs') return box([it.x, it.y, it.z + up], [(it.w || 28) / 2, (it.d || 28) / 2, hh / 2], it.yaw, it.type !== 'room');
   for (const b of G.solids([it])) box(b.c, b.h, b.yaw);                   // step by step, with an arrow that points up
   const a = it.w * .35, p = [[-a, 0], [a, 0], [a, 0], [a - 40, -30], [a, 0], [a - 40, 30]].flatMap(([x, y]) => { const [i, j] = G.rot(x, y, it.yaw || 0); return V(it.x + i, it.y + j, it.z + it.h + 2).toArray(); });
@@ -468,7 +500,7 @@ canvas.addEventListener('pointerdown', e => {
   aim(e);
   if (tool) {
     if (tool.group) { const l = groupAt(e); if (l) edit(() => addCopies(l)); }
-    else if (tool.draw) { const p = spot(tool.key); if (p) dragging = { kind: 'draw', z: p.z, a: { x: snapV(p.x), y: snapV(p.y) } }; }
+    else if (tool.draw) { const p = spot(tool.key); if (p) dragging = { kind: 'draw', z: p.z, h: p.h, a: { x: snapV(p.x), y: snapV(p.y) } }; }
     else { const it = candidate(e); if (it) { edit(() => { it.id = nextId++; map.items.push(it); }); selected = null; mark(); } else hint('A door needs a wall: point at one.'); }
     canvas.setPointerCapture(e.pointerId); return;
   }
@@ -481,13 +513,13 @@ canvas.addEventListener('pointerdown', e => {
   if (add) { if (id) toggle(id); return; }
   if (!had) select(id);
   const it = item(id); if (!it || big && !had) return;       // big pieces move only once selected
-  const p = ground(it.z); if (!p) return;
+  const p = ground(it.z + lift(it)); if (!p) return;
   begin(); dragging = { kind: 'move', id, p, list: together().map(i => ({ ...i })), dx: it.x - p.x, dy: it.y - p.y, x: e.clientX, y: e.clientY, moved: false };
 });
 canvas.addEventListener('pointermove', e => {
   if (dragging?.kind === 'gizmo') return;
   if (dragging?.kind === 'draw') {
-    aim(e); const p = ground(dragging.z); if (!p) return; const b = { x: snapV(p.x), y: snapV(p.y) };
+    aim(e); const p = ground(dragging.z + (dragging.h || 0)); if (!p) return; const b = { x: snapV(p.x), y: snapV(p.y) };
     if (tool.draw === 'line' && !e.shiftKey) Math.abs(b.x - dragging.a.x) > Math.abs(b.y - dragging.a.y) ? b.y = dragging.a.y : b.x = dragging.a.x;
     dragging.it = shape(dragging.a, b, dragging.z); showGhost(dragging.it); if (dragging.it) hint(tool.draw === 'line' ? `${Math.round(dragging.it.w)} long. Hold Shift for a slanted wall.` : `${dragging.it.w} × ${dragging.it.d}`); return;
   }
@@ -498,7 +530,7 @@ canvas.addEventListener('pointermove', e => {
   }
   if (dragging?.kind === 'move') {
     if (!dragging.moved && Math.hypot(e.clientX - dragging.x, e.clientY - dragging.y) < 4) return;
-    dragging.moved = true; aim(e); const it = item(dragging.id), p = ground(it.z); if (!p) return;
+    dragging.moved = true; aim(e); const it = item(dragging.id), p = ground(it.z + lift(it)); if (!p) return;
     if (dragging.list.length > 1) { shift(dragging.list.map(i => Object.assign(item(i.id), i)), p.x - dragging.p.x, p.y - dragging.p.y); rebuild(); renderPanel(); return; }
     const s = it.type === 'prop' ? Math.min(ui.snap, 16) : ui.snap, x = Math.round((p.x + dragging.dx) / s) * s, y = Math.round((p.y + dragging.dy) / s) * s;
     const w = (it.type === 'door' || it.type === 'opening') && wallSpot(p.x, p.y, it.z);
@@ -518,7 +550,8 @@ canvas.addEventListener('pointerup', () => {
     return;
   }
   if (d.kind === 'move' && !d.moved && extra.size) select(d.id);       // a plain click on one of several selects just that one
-  if (d.kind === 'draw') { showGhost(null); if (d.it) edit(() => { d.it.id = nextId++; map.items.push(d.it); }); hint(); } else commit();
+  if (d.kind === 'draw' && tool?.done) { showGhost(null); if (d.it) { const all = tool.all; edit(() => tool.done(d.it)); setTool(null); choose(all); } }
+  else if (d.kind === 'draw') { showGhost(null); if (d.it) edit(() => { d.it.id = nextId++; map.items.push(d.it); }); hint(); } else commit();
   mark();
 });
 function inside(a, b) {                       // visible things in a rectangle; rooms and floors only when completely inside
@@ -646,8 +679,8 @@ function toolButton(k) {
 const field = (label, input) => h('label', { className: 'f' }, h('span', { textContent: label, className: 'dim' }), input);
 function renderMenu() {
   document.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === ui.tab));
-  const m = $('menu'); m.replaceChildren(); m.scrollTop = 0;
-  if (ui.tab === 'build') m.append(...['room', 'wall', 'floor', 'door', 'opening', 'stairs', 'block', 'light', 'flag'].map(toolButton), h('p', { className: 'dim', textContent: 'Real stairs, railings, walls and windows from the game are under Objects.' }));
+  const m = $('menu'), at = m.dataset.tab === ui.tab ? m.scrollTop : 0; m.replaceChildren(); m.dataset.tab = ui.tab;
+  if (ui.tab === 'build') m.append(...['room', 'wall', 'floor', 'ceil', 'door', 'opening', 'stairs', 'block', 'light', 'flag'].map(toolButton), h('p', { className: 'dim', textContent: 'Real stairs, railings, walls and windows from the game are under Objects.' }));
   if (ui.tab === 'spawns') m.append(toolButton('player'), toolButton('enemy'), h('p', { className: 'dim', textContent: 'Keep enemies at least one room away from the players, or they shoot at once.' }));
   if (ui.tab === 'goals') renderGoals(m);
   if (ui.tab === 'map') renderMapTab(m);
@@ -666,6 +699,7 @@ function renderMenu() {
       h('select', { onchange: e => { ui.from = e.target.value; fill(); }, 'aria-label': 'Source map' }, h('option', { value: '', textContent: 'From all maps' }), ...[...new Set(lib.list.flatMap(x => x.maps))].sort().map(x => h('option', { value: x, textContent: x, selected: x === ui.from }))), n), g);
     fill();
   }
+  m.scrollTop = at;                          // a change in the map doesn't scroll the menu away
 }
 // Pictures of the objects, made when they scroll into view.
 let shotR; const shots = new Map(), queue = []; let shooting = false;
@@ -702,7 +736,7 @@ function checkRow(p) {
 }
 function checkList(list) {
   const off = list.filter(p => hiddenChecks.has(checkType(p))), on = list.filter(p => !off.includes(p)), stops = off.filter(p => p.stop).length;
-  const out = [h('h4', { textContent: 'Check' }), ...(on.length ? on.map(checkRow) : [h('p', { textContent: stops ? 'Not ready to build: a hidden check is red.' : 'Ready to build.' })])];
+  const out = [...(on.length ? on.map(checkRow) : [h('p', { textContent: stops ? 'Not ready to build: a hidden check is red.' : 'Ready to build.' })])];
   if (off.length) { const d = h('details', { className: 'hiddenchecks', open: !!ui.hiddenOpen, ontoggle: () => { ui.hiddenOpen = d.open; } }, h('summary', { textContent: `Hidden checks (${off.length})` }), ...off.map(checkRow)); out.push(d); }
   return out;
 }
@@ -717,19 +751,71 @@ function renderGoals(m) {
     h('h4', { textContent: 'Time limit' }), field('Minutes', h('input', { type: 'number', min: 1, max: 120, step: 1, placeholder: '60', value: map.time ?? '', onchange: e => { const v = Math.round(parseFloat(e.target.value)); if (v > 0) map.time = clamp(v, 1, 120); else delete map.time; setDirty(true); renderMenu(); } })),
     h('p', { className: 'dim', textContent: 'When the time is up, the mission fails. Empty: 60 minutes, as the game has it.' }));
 }
+// A part of the Map tab that folds. What is in it is made when it is opened. `info`: a few words that also show while it is folded.
+function part(key, title, info, make) {
+  const d = h('details', { className: 'part', 'data-part': key, open: !!ui.open[key], ontoggle: () => { if (d.open && !d.made) fill(); if (!!ui.open[key] !== d.open) { ui.open[key] = d.open; store.set('open', ui.open); } } }, h('summary', {}, h('span', { textContent: title }), info && h('small', typeof info === 'string' ? { textContent: info } : info)));
+  const fill = () => { d.made = true; const b = h('div'); d.append(b); b.append(...make()); }; if (d.open) fill(); return d;
+}
 function renderMapTab(m) {
   const c = enemyCounts(), e = map.enemies, num = k => h('input', { type: 'number', min: 0, max: 60, value: c[k], disabled: e.auto, onchange: x => { e[k] = clamp(+x.target.value | 0, 0, 60); setDirty(true); renderMenu(); } });
   const list = G.problems(map, solidSize, groundOf); if (!e.auto && c.light + c.medium + c.heavy > c.n) list.push({ text: `${c.light + c.medium + c.heavy} enemies but only ${c.n} enemy spawns.`, stop: true }); if (!e.auto && c.light + c.medium + c.heavy < 1) list.push({ text: 'Set at least one enemy.', stop: true });
   if (!e.auto && c.light + c.medium + c.heavy < c.n && map.items.some(i => i.type === 'point')) list.push({ text: 'Fewer enemies than spawns: the game picks the spawns by chance, so some routes may stay empty.' });
-  m.append(h('h3', { textContent: 'Enemies' }), h('p', { className: 'dim', textContent: `${c.n} enemy spawns placed.` }),
+  const stops = list.filter(p => p.stop).length, notes = list.filter(p => !hiddenChecks.has(checkType(p))).length, noticed = Object.keys(map.notice || {}).length, count = c.light + c.medium + c.heavy;
+  m.append(part('enemies', 'Enemies', `${count} on ${c.n} spawn${c.n === 1 ? '' : 's'}`, () => [h('p', { className: 'dim', textContent: `${c.n} enemy spawn${c.n === 1 ? '' : 's'} placed.` }),
     h('label', { className: 'f' }, h('span', { textContent: 'Use all', className: 'dim' }), h('input', { type: 'checkbox', checked: e.auto, onchange: x => { if (!x.target.checked) Object.assign(e, { light: c.light, medium: c.medium, heavy: c.heavy }); e.auto = x.target.checked; setDirty(true); renderMenu(); } })),
-    field('Light', num('light')), field('Medium', num('medium')), field('Heavy', num('heavy')),
-    ...checkList(list), h('h4', { textContent: 'Light in the game' }), h('label', { className: 'f' }, h('span', { textContent: 'Fast lighting', className: 'dim' }), h('input', { type: 'checkbox', checked: !!map.fastLight, onchange: x => { if (x.target.checked) map.fastLight = true; else delete map.fastLight; setDirty(true); } })),
-    h('p', { className: 'dim', textContent: map.stock ? 'Shadows are rougher, but the build is many times faster. Without it, a map as big as this one can take hours.' : 'Shadows are rougher, but the build is faster. Good for trying things out.' }), h('h4', { textContent: 'Sky' }), h('p', { className: 'dim', textContent: 'Seen through windows and openings, and in rooms without a ceiling. Switch to 3D to see it here.' }),
+    field('Light', num('light')), field('Medium', num('medium')), field('Heavy', num('heavy'))]),
+    part('notice', 'Enemies notice', noticed ? `${noticed} limit${noticed > 1 ? 's' : ''}` : 'no limits', () => [...Object.entries(G.NOTICE).map(([k, t]) => field(t, h('input', { type: 'number', min: 0, step: 1, placeholder: 'no limit', value: map.notice?.[k] ?? '', onchange: x => {
+      const v = Math.round(parseFloat(x.target.value)); map.notice = { ...map.notice }; if (v >= 0) map.notice[k] = Math.min(v, 999999999); else delete map.notice[k]; if (!Object.keys(map.notice).length) delete map.notice; setDirty(true); renderMenu(); } }))),
+    h('p', { className: 'dim', textContent: 'How far, in units, on this map. A person is about 180 tall. Call: how near comrades must be to hear about you. Empty: no limit, 0: not at all. A number in the game\u2019s own menu (F2) counts instead.' })]),
+    part('distances', 'Enemy distances', null, () => [distanceBox()]),
+    part('check', 'Check', stops ? { className: 'bad', textContent: `${stops} to fix` } : notes ? `${notes} note${notes > 1 ? 's' : ''}` : 'ready to build', () => checkList(list)),
+    part('light', 'Light in the game', map.fastLight ? 'fast' : 'fine', () => [h('label', { className: 'f' }, h('span', { textContent: 'Fast lighting', className: 'dim' }), h('input', { type: 'checkbox', checked: !!map.fastLight, onchange: x => { if (x.target.checked) map.fastLight = true; else delete map.fastLight; setDirty(true); renderMenu(); } })),
+    h('p', { className: 'dim', textContent: map.stock ? 'Shadows are rougher, but the build is many times faster. Without it, a map as big as this one can take hours.' : 'Shadows are rougher, but the build is faster. Good for trying things out.' })]),
+    part('sky', 'Sky', (G.SKIES[map.sky] || { name: 'none' }).name, () => [h('p', { className: 'dim', textContent: 'Seen through windows and openings, and in rooms without a ceiling. Switch to 3D to see it here.' }),
     h('label', { className: 'f' }, h('span', { textContent: 'Sunlight', className: 'dim' }), h('input', { type: 'checkbox', checked: !!map.sky && map.sun !== false, disabled: !map.sky, title: 'Sun or moon shining into the map, to match the sky', onchange: x => { if (x.target.checked) delete map.sun; else map.sun = false; setDirty(true); } })),
     h('div', { className: 'grid' }, ...[[null, { name: 'None (black)' }], ...Object.entries(G.SKIES)].map(([k, s]) => h('button', { className: 'thumb' + ((map.sky || null) === k ? ' on' : ''), title: s.from ? `${s.name}. In the game: ${s.from}` : s.name + (k ? ". Not used in the game's own maps" : ''), onclick: () => setSky(k) },
-      k ? h('img', { src: `skies/${k}-s.webp`, alt: '', draggable: false }) : h('div', { className: 'nosky' }), h('span', { textContent: s.name })))));
+      k ? h('img', { src: `skies/${k}-s.webp`, alt: '', draggable: false }) : h('div', { className: 'nosky' }), h('span', { textContent: s.name }))))]));
   return list;
+}
+
+// ---------- distances and sight ----------
+const units = v => v === null ? '\u2013' : Math.round(v).toLocaleString('en-US'), isSpawn = i => i?.type === 'player' || i?.type === 'enemy';
+const stat = (label, value) => h('div', { className: 'stat' }, h('span', {}, ...[label].flat()), typeof value === 'object' ? value : h('span', { textContent: value }));
+let measuring = 0;
+function showMeasure(p) {                     // Measure is on: the two selected spawns, at the top of the right side and as a line in the map
+  const l = picks(), turn = ++measuring; sightLine.children.forEach(o => { o.geometry.dispose(); o.material.dispose(); }); sightLine.clear(); if (!ui.measure) return;
+  const box = h('div', { id: 'measured' }, h('h3', { textContent: 'Measure' })); p.append(box);
+  if (l.length !== 2 || !l.every(isSpawn)) return box.append(h('p', { className: 'dim', textContent: l.length === 1 && isSpawn(l[0]) ? 'Now Shift-click a second spawn.' : 'Select two spawns, of players or enemies: click one, then Shift-click the other.' }));
+  const [a, b] = l, up = Math.abs(a.z - b.z), view = h('b', { textContent: '\u2026' }), why = h('p', { className: 'dim' });
+  box.append(stat('Distance', h('b', { textContent: units(apart(a, b)) })), ...(up ? [stat('On the map', units(Math.hypot(a.x - b.x, a.y - b.y))), stat('Height difference', units(up))] : []), stat('Line of sight', view), why);
+  sight(map).then(between => {
+    if (turn !== measuring) return; let by = hidden(between, a, b); if (by !== null && hidden(between, b, a) === null) by = null;      // it is enough if one of them can see the other
+    const free = by === null; view.textContent = free ? 'Yes' : 'No'; view.className = free ? 'yes' : 'no'; why.textContent = free ? 'Nothing solid is between them.' : `In the way: ${titleOf(item(by)).toLowerCase()}.`;
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b].map(q => V(q.x, q.y, q.z + 150))), new THREE.LineBasicMaterial({ color: free ? 0x7ed08a : 0xff8a75, depthTest: false, transparent: true })); line.renderOrder = 12; sightLine.add(line); draw();
+  }).catch(e => { console.error(e); if (turn === measuring) view.textContent = 'could not be worked out'; });
+}
+function setMeasure(on) { ui.measure = $('measure').checked = on; renderPanel(); draw(); }
+let figures = null, figuring = 0;             // the last numbers, shown until the new ones are ready
+function distanceBox() {
+  const box = h('div', { id: 'distances' }), again = () => { const turn = ++figuring; box.classList.add('old'); setTimeout(async () => {
+    if (turn !== figuring || !box.isConnected) return;
+    try { const f = await distances(map, ...ui.near); if (turn !== figuring) return; figures = { map, f }; fill(); } catch (e) { console.error(e); box.replaceChildren(h('p', { className: 'dim', textContent: 'The distances could not be worked out.' })); }
+  }, 200); };
+  const both = (e, p) => { const g = item(e); if (!g || !item(p)) return; setTool(null); ui.measure = $('measure').checked = true; setLevel(G.levelOf(map, g.z, 0)); choose([e, p]); flyTo(g, (g.yaw || 0) * Math.PI / 180); };
+  const reach = (n, name) => [`Comrades within ${name}`, h('input', { type: 'number', min: 1, step: 50, value: ui.near[n], title: 'In units', 'aria-label': `${name} in units`, onchange: e => { const v = Math.round(parseFloat(e.target.value)); if (v > 0) { ui.near[n] = v; store.set('near', ui.near); } else e.target.value = ui.near[n]; again(); } })];
+  const f1 = v => v === null ? '\u2013' : v.toFixed(1);
+  function fill() {
+    const f = figures.f, used = enemyCounts(), n = used.light + used.medium + used.heavy; box.classList.remove('old');
+    box.replaceChildren(
+      stat('Your start to the nearest enemy', f.nearest ? h('button', { textContent: units(f.nearest.d), title: 'Show the two', onclick: () => both(f.nearest.e, f.nearest.p) }) : '\u2013'),
+      stat('Nearest comrade, on average', units(f.comrade)), stat(reach(0, 'short distance'), f1(f.short)), stat(reach(1, 'medium distance'), f1(f.medium)),
+      stat('Guards with nobody within', h('span', { textContent: f.enemies ? `short: ${f.alone[0]}, medium: ${f.alone[1]}, of ${f.enemies}` : '\u2013' })),
+      stat('Guards that see a start', h('b', { className: f.seen.length ? 'no' : 'yes', textContent: f.players && f.enemies ? String(f.seen.length) : '\u2013' })),
+      ...f.seen.map(s => { const e = item(s.id); return e && h('button', { className: 'seer', title: 'Show this guard and the nearest start it sees', onclick: () => both(s.id, s.starts[0].id) }, `Guard at ${Math.round(e.x)}, ${Math.round(e.y)}, storey ${G.levelOf(map, e.z, 0) + 1}`,
+        h('small', { textContent: `${s.starts.length === 1 ? '1 start' : s.starts.length + ' starts'}, from ${units(s.starts[0].d)}${s.route ? ', on its route' : ''}` })); }),
+      h('p', { className: 'dim', textContent: `In units, in a straight line.${n < f.enemies ? ` Counts all ${f.enemies} enemy spawns; a match uses ${n} of them.` : ''}` }));
+  }
+  if (figures?.map === map) fill(); else box.append(h('p', { className: 'dim', textContent: 'Working it out\u2026' })); again(); return box;
 }
 
 // ---------- right panel ----------
@@ -744,13 +830,14 @@ function weaponPicker(now, pick) {            // now: what the chosen enemies ca
 function renderPanel() {
   const p = $('panel'), it = sel();
   if (p.contains(document.activeElement) && dragging == null && document.activeElement.type === 'number') document.activeElement.blur?.();
-  p.replaceChildren();
+  p.replaceChildren(); showMeasure(p);
   if (!it && tool?.key === 'door') { p.append(h('h3', { textContent: 'New doors' }), doorPicker(ui.door, k => { ui.door = k; ghostKey = ''; followMouse(); renderPanel(); })); return; }
   if (!it && tool?.key === 'enemy') { p.append(h('h3', { textContent: 'New enemies' }), weaponPicker([ui.weapon], k => { ui.weapon = k; ghostKey = ''; followMouse(); renderPanel(); })); return; }
   if (!it && tool?.key === 'route') {
     const e = item(tool.of), n = route(e).length; p.append(h('h3', { textContent: 'Patrol route' }), h('p', { className: 'dim', textContent: `${n} point${n === 1 ? '' : 's'} so far. Click in the map to add the next one.` }),
       h('div', { className: 'row' }, h('button', { textContent: 'Undo last', disabled: !n, onclick: () => edit(() => { map.items.splice(map.items.indexOf(route(e).pop()), 1); }) }), h('button', { textContent: 'Done', onclick: () => setTool(null) }))); return;
   }
+  if (!it && tool?.key === 'area') { p.append(h('h3', { textContent: 'Movement area' }), h('p', { className: 'dim', textContent: 'Drag a rectangle in the map. The enemy will not leave it, but it can take stairs inside it.' }), h('div', { className: 'row' }, h('button', { textContent: 'Cancel', onclick: () => setTool(null) }))); return; }
   if (!it) {
     const n = t => map.items.filter(i => i.type === t).length;
     p.append(h('h3', { textContent: 'Nothing selected' }), h('p', { className: 'dim', textContent: 'Click something in the map to change its position, rotation and size.' }), h('p', { className: 'dim', textContent: `${n('room')} rooms, ${n('door')} doors, ${n('prop')} objects, ${n('player')} player and ${n('enemy')} enemy spawns${n('goal') ? `, ${n('goal')} objectives` : ''}.` }),
@@ -764,13 +851,13 @@ function renderPanel() {
       h('p', { className: 'dim', textContent: 'Drag any of them to move all. Shift-click takes one out.' }), ...(l.some(i => i.type === 'room') ? [carry()] : []),
       h('div', { className: 'row' }, h('button', { textContent: 'Turn 90°', title: 'R', onclick: () => turnBy(90) })), acts());
     const doors = l.filter(i => i.type === 'door'); if (doors.length) p.append(h('h4', { textContent: `Look of the ${doors.length > 1 ? doors.length + ' doors' : 'door'}` }), doorPicker(null, k => setDoors(doors, k)));
-    const armed = l.filter(i => i.type === 'enemy'); if (armed.length) p.append(h('h4', { textContent: `Weapon of the ${armed.length > 1 ? armed.length + ' enemies' : 'enemy'}` }), weaponPicker(armed.map(i => i.weapon || ''), k => setWeapons(armed, k)));
+    const armed = l.filter(i => i.type === 'enemy'); if (armed.length) p.append(h('h4', { textContent: `Weapon of the ${armed.length > 1 ? armed.length + ' enemies' : 'enemy'}` }), weaponPicker(armed.map(i => i.weapon || ''), k => setWeapons(armed, k)), ...areaFields(armed));
     const things = l.filter(i => i.type === 'prop' && !i.thru && (lib.models.get(i.model)?.solid ?? 'none') !== 'none'); if (things.length) p.append(h('h4', { textContent: things.length > 1 ? `Destructible: ${things.length} objects` : 'Destructible: 1 object' }), ...breakFields(things)); worksAs(p, things); return;
   }
   const num = (label, k, o = {}) => field(label, h('input', { type: 'number', step: o.step || 8, value: Math.round((it[k] ?? 0) * 100) / 100, onchange: e => { const v = parseFloat(e.target.value); if (!Number.isFinite(v)) return renderPanel(); edit(() => { const now = clamp(v, o.min ?? -9000, o.max ?? 9000), l = together(); if (l.length > 1 && 'xyz'.includes(k)) { const d = now - it[k]; for (const i of l) i[k] = tidy(i[k] + d); } else if (l.length > 1 && k === 'yaw') turn(l, now - it.yaw, it); else it[k] = now; }); } }));
   const check = (label, k) => field(label, h('input', { type: 'checkbox', checked: !!it[k], onchange: e => edit(() => { it[k] = e.target.checked; }) }));
   const mats = (label, k) => [h('h4', { textContent: `${label}: ${nice(it[k])}` }), h('div', { className: 'swatches' }, ...Object.entries(lib.surfaces).filter(([key]) => key !== 'Invisible' || it.type === 'block').map(([key, s]) => { const b = h('button', { title: nice(key), className: it[k] === key ? 'on' : '', onclick: () => edit(() => { it[k] = key; }) }); b.setAttribute('aria-label', nice(key)); if (s.tex) b.style.backgroundImage = `url(assets/t/${s.tex})`; else b.textContent = 'none'; if (s.grey) b.style.filter = `grayscale(${s.grey})`; return b; }))];
-  p.append(h('h3', { textContent: titleOf(it) }), h('h4', { textContent: 'Position' }), num('X', 'x'), num('Y', 'y'), num('Height', 'z'));
+  p.append(h('h3', { textContent: titleOf(it) }), h('h4', { textContent: 'Position' }), num('X', 'x'), num('Y', 'y'), num(it.type === 'ceil' ? 'Floor height' : 'Height', 'z'));
   if (!['light', 'point', 'flag'].includes(it.type)) { p.append(h('h4', { textContent: 'Rotation' }), num(it.type === 'prop' ? 'Turn' : 'Degrees', 'yaw', { step: 15 })); if (it.type === 'prop') p.append(num('Tilt', 'pitch', { step: 15 }), num('Roll', 'roll', { step: 15 })); }
   if (it.type === 'prop') {
     const m = lib.models.get(it.model); p.append(h('h4', { textContent: 'Size' }));
@@ -790,14 +877,15 @@ function renderPanel() {
     p.append(field('Show an arrow', h('input', { type: 'checkbox', checked: it.arrow !== false, title: 'The game shows an arrow above it until it is done', onchange: e => edit(() => { if (e.target.checked) delete it.arrow; else it.arrow = false; }) })));
   }
   if (it.type === 'light') p.append(h('h4', { textContent: 'Light' }), num('Radius', 'radius', { step: 50, min: 50, max: 4000 }), num('Strength', 'bright', { step: .1, min: .05, max: 50 }), ...(it.spot ? [num('Cone', 'spot', { step: 5, min: 5, max: 89 }), num('Direction', 'yaw', { step: 15 }), num('Tilt', 'pitch', { step: 15 })] : []), field('Color', h('input', { type: 'color', value: it.color, onchange: e => edit(() => { it.color = e.target.value; }) })));
-  if (resizable(it) && it.type !== 'prop') { p.append(h('h4', { textContent: 'Size' }), num(it.type === 'stairs' || it.type === 'wall' ? 'Length' : 'Width', 'w', { min: 8 }), num(it.type === 'wall' ? 'Thickness' : it.type === 'stairs' ? 'Width' : 'Depth', 'd', { min: 8 })); if (it.type !== 'floor') p.append(num('Tall', 'h', { min: 8, max: 3000 })); }
+  if (resizable(it) && it.type !== 'prop') { p.append(h('h4', { textContent: 'Size' }), num(it.type === 'stairs' || it.type === 'wall' ? 'Length' : 'Width', 'w', { min: 8 }), num(it.type === 'wall' ? 'Thickness' : it.type === 'stairs' ? 'Width' : 'Depth', 'd', { min: 8 })); if (!thin(it)) p.append(num('Tall', 'h', { min: 8, max: 3000 }));
+    if (it.type === 'ceil') p.append(num('Above floor', 'h', { min: 8, max: 3000 }), h('p', { className: 'dim', textContent: 'Above floor: how high its underside hangs. Turn on Ceilings at the top to see it all the time.' })); }
   if (it.type === 'enemy') {
     p.append(h('h4', { textContent: 'Weapon' }), weaponPicker([it.weapon || ''], k => setWeapons([it], k)));
     const n = route(it).length; p.append(h('h4', { textContent: 'Patrol' }));
     if (n) p.append(h('p', { className: 'dim', textContent: `Walks a route with ${n} point${n > 1 ? 's' : ''}, ${it.loop && n > 1 ? 'then straight back here and again' : 'there and back'}. Stops when it sees or hears someone.` }), ...(n > 1 ? [check('In a loop', 'loop')] : []),
       field('Wait (seconds)', h('input', { type: 'number', step: 1, min: 0, max: 60, value: it.wait ?? 3, onchange: e => { const v = parseFloat(e.target.value); Number.isFinite(v) ? edit(() => { it.wait = clamp(v, 0, 60); }) : renderPanel(); } })));
     else p.append(h('p', { className: 'dim', textContent: 'Stands still until it sees or hears someone.' }));
-    p.append(h('div', { className: 'row' }, h('button', { textContent: n ? 'Add points' : 'Draw a route', onclick: () => drawRoute(it) }), ...(n ? [h('button', { textContent: 'Remove route', onclick: () => edit(() => { map.items = map.items.filter(i => !(i.type === 'point' && i.of === it.id)); }) })] : [])));
+    p.append(h('div', { className: 'row' }, h('button', { textContent: n ? 'Add points' : 'Draw a route', onclick: () => drawRoute(it) }), ...(n ? [h('button', { textContent: 'Remove route', onclick: () => edit(() => { map.items = map.items.filter(i => !(i.type === 'point' && i.of === it.id)); }) })] : [])), ...areaFields([it]));
   }
   if (it.type === 'point' && item(it.of)) { const l = route(item(it.of)); p.append(h('p', { className: 'dim', textContent: `Point ${l.indexOf(it) + 1} of ${l.length} on this enemy's route. Drag it, or delete it.` }), h('div', { className: 'row' }, h('button', { textContent: 'Select the enemy', onclick: () => select(it.of) }))); }
   if (it.type === 'flag') p.append(h('h4', { textContent: 'Flag' }), field('Name', h('input', { value: it.name, maxLength: 40, onchange: e => { const v = e.target.value.trim(); v ? edit(() => { it.name = v; }) : renderPanel(); } })), h('h4', { textContent: 'Description' }), h('textarea', { value: it.note || '', placeholder: 'Notes for yourself', 'aria-label': 'Description', onchange: e => edit(() => { it.note = e.target.value; }) }),
@@ -882,7 +970,7 @@ async function stock(s) {                     // a copy of one of the game's own
   savedAs = null; ui.level = 0; setTool(null); setMap({ ...m, name: n }); setDirty(true); toast('Loading the objects\u2026'); await Promise.all([...new Set(m.items.filter(i => i.type === 'prop').map(i => i.model))].map(S.model)); await new Promise(r => setTimeout(r, 150)); fit(); toast(`${s.title}: ${s.prop} objects. Save keeps it as your map "${n}".`);
 }
 $('undo').onclick = () => step(past, future); $('redo').onclick = () => step(future, past);
-$('name').oninput = () => setDirty(true); $('snap').value = ui.snap; $('snap').onchange = e => { ui.snap = +e.target.value; }; $('walls').checked = ui.walls; $('walls').onchange = e => { ui.walls = e.target.checked; visibility(); mark(); }; $('upper').checked = ui.upper; $('upper').onchange = e => { ui.upper = e.target.checked; visibility(); }; $('ceil').onchange = e => { ui.ceil = e.target.checked; visibility(); };
+$('name').oninput = () => setDirty(true); $('snap').value = ui.snap; $('snap').onchange = e => { ui.snap = +e.target.value; }; $('walls').checked = ui.walls; $('walls').onchange = e => { ui.walls = e.target.checked; visibility(); mark(); }; $('upper').checked = ui.upper; $('upper').onchange = e => { ui.upper = e.target.checked; visibility(); }; $('ceil').onchange = e => { ui.ceil = e.target.checked; visibility(); }; $('measure').checked = false; $('measure').onchange = e => setMeasure(e.target.checked);
 function setLevel(n) { ui.level = n; $('level').value = n + 1; visibility(); hint(); }      // shown from 1: the ground floor
 $('level').oninput = e => { const v = e.target.valueAsNumber; if (Number.isInteger(v)) { ui.level = v - 1; visibility(); hint(); } }; $('level').onchange = e => { const v = e.target.valueAsNumber; setLevel(Number.isFinite(v) ? Math.round(v) - 1 : ui.level); };
 // The list of flags at the top. Choosing one brings the camera there and shows its description.
@@ -894,11 +982,22 @@ $('flags').onchange = e => { const f = item(+e.target.value); e.target.value = '
 document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => setView(b.dataset.v));
 document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => setGizmo(b.dataset.g));
 $('spawn').onclick = toSpawn; document.querySelectorAll('[data-o]').forEach(b => b.onclick = () => setAround(b.dataset.o));
+// The edge of the left menu can be dragged. The width is remembered.
+{
+  const nav = document.querySelector('nav'), edge = $('edge'), usual = 282; let from = null, wide = usual;
+  const width = v => { nav.style.width = clamp(v, 220, Math.max(220, Math.min(900, innerWidth - 252 - 300))) + 'px'; }, keep = v => { wide = v; width(v); store.set('menu', v); };
+  width(wide = store.get('menu', usual)); addEventListener('resize', () => width(wide));      // a small window only narrows it for as long as it is small
+  edge.onpointerdown = e => { if (e.button) return; from = { x: e.clientX, w: nav.offsetWidth }; edge.setPointerCapture(e.pointerId); edge.classList.add('on'); };
+  edge.onpointermove = e => { if (from) width(from.w + e.clientX - from.x); };
+  edge.onpointerup = edge.onpointercancel = () => { if (!from) return; const moved = nav.offsetWidth !== from.w; from = null; edge.classList.remove('on'); if (moved) keep(nav.offsetWidth); };
+  edge.ondblclick = () => keep(usual);
+  edge.onkeydown = e => { const d = { ArrowLeft: -20, ArrowRight: 20 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); width(nav.offsetWidth + d); keep(nav.offsetWidth); } };
+}
 document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { ui.tab = b.dataset.t; setTool(null); renderMenu(); });
 
 $('build').onclick = async () => {
   const issues = renderMapTab(document.createElement('div')).filter(i => i.stop);
-  if (issues.length) { ui.tab = 'map'; ui.hiddenOpen ||= issues.some(p => hiddenChecks.has(checkType(p))); renderMenu(); return toast('Fix the red items in the list first.'); }
+  if (issues.length) { ui.tab = 'map'; ui.open.check = true; ui.hiddenOpen ||= issues.some(p => hiddenChecks.has(checkType(p))); renderMenu(); document.querySelector('[data-part=check]')?.scrollIntoView(); return toast('Fix the red items in the list first.'); }
   if (!await save()) return;
   const log = h('pre'), title = h('h3', { textContent: `Building "${map.name}"` }), info = h('p', { className: 'dim', textContent: 'This takes 2 to 3 minutes, much longer for a copy of a game map. An Unreal Editor window opens and closes by itself: leave it alone. You can keep editing meanwhile.' }), row = h('div', { className: 'row' }), n = map.name;
   const d = dialog(title, info, log, row); row.append(h('button', { textContent: 'Hide', onclick: () => d.close() }));

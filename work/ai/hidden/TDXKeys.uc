@@ -22,7 +22,8 @@ function Go()
 	K('Enter'); Is("Enter goes on", U.Lines[U.Row].Id, "shots"); K('Four'); K('Five'); Is("first digit starts anew", All(), "123,45,250,-1");
 	K('Down'); K('Zero'); Is("zero", All(), "123,45,0,-1"); K('Eight'); Is("no leading zero", All(), "123,45,8,-1");
 	K('Down'); for (i = 0; i < 12; i++) K('Nine'); Is("at most 9 digits", All(), "123,45,8,999999999"); K('Delete'); Is("Delete empties", All(), "123,45,8,-1"); K('Up'); K('BackSpace'); K('BackSpace'); Is("empty: no limit", All(), "123,45,-1,-1");
-	RowOf("reset"); K('Enter'); Is("reset", All(), "-1,-1,-1,-1"); K('Escape'); Is("back", string(U.Page), "Main"); Is("main line", Value("hear"), "everything (default)");
+	RowOf("reset"); K('Enter'); Is("reset", All(), "-1,-1,-1,-1"); K('Escape'); Is("back", string(U.Page), "Main"); Is("main line", Value("hear"), "as the map says (default)");
+	M.MapSee = 700; M.MapCalls = 0; U.Reach(); Is("the map's own numbers", All(), "700,-1,-1,0"); U.SetField("see", "5"); Is("F2 overrules them", All(), "5,-1,-1,0"); U.SetField("see", ""); Is("empty: the map again", All(), "700,-1,-1,0"); M.MapSee = -1; M.MapCalls = -1; U.Reach();
 	Is("immortal", Value("immortal"), "Off"); RowOf("immortal");
 	// a shooter and a player
 	B = Spawn(class'TDPawn_Medium',,, P.Location, P.Rotation,, true); PC.Possess(B, false); A = Spawn(class'TDXBrain'); TDGame(WorldInfo.Game).SetTeam(A, TDGame(WorldInfo.Game).Teams[1], false);

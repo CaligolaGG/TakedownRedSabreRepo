@@ -7,6 +7,13 @@ class TDXBrain extends TakedownAI_Cover;
 
 var TDXMenu Menu;
 
+// The rectangle it never leaves, drawn in the map maker. It has no height, so stairs inside it are fine.
+var bool bStays;
+var float MidX, MidY, HalfX, HalfY;
+var float TurnedAt;                     // when it last had to turn back
+
+const EDGE = 30;                        // so far in front of the edge it stops
+
 /** Is this noise near enough? Me: the listener */
 static function bool Hears(TakedownAI_Cover Me, out TDXMenu M, Actor Maker, vector Spot)
 {
@@ -62,6 +69,69 @@ function bool SelectEnemy()
 	if (Menu == none || Menu.MayAim(self)) return Super.SelectEnemy();
 	SetEnemy(none);
 	return false;
+}
+
+/** From now on: not beyond this rectangle */
+function Stay(float X, float Y, float W, float D)
+{
+	local CoverLink C;
+
+	bStays = true; MidX = X; MidY = Y; HalfX = FMax(W - EDGE, 10); HalfY = FMax(D - EDGE, 10);
+	AllowedCoverLinks.Length = 0;                                // the game looks for cover only among these, if there are any
+	foreach WorldInfo.AllNavigationPoints(class'CoverLink', C) if (Within(C.Location)) AllowedCoverLinks.AddItem(C);
+	LogInternal("TDXMenu:" @ Name @ "stays within" @ int(X - W) $ "," $ int(Y - D) @ "to" @ int(X + W) $ "," $ int(Y + D) @ "with" @ AllowedCoverLinks.Length @ "places for cover");
+}
+
+function bool Within(vector P)
+{
+	return !bStays || (Abs(P.X - MidX) <= HalfX && Abs(P.Y - MidY) <= HalfY);
+}
+
+/** The game asks this before it goes after somebody or looks where a noise came from. If not, it stays, aims and shoots. */
+function bool AllowedToMoveToPoint(vector P)
+{
+	return Within(P) && Super.AllowedToMoveToPoint(P);
+}
+
+function bool EvaluateCover(ECoverSearchType Type, Actor GoalActor, out CoverInfo out_Cover, optional CoverInfo InBestCover, optional int InBestCoverRatingTheshold,
+	optional NavMeshGoal_AtCover GoalEvaluator, optional float MaxDistFromGoal, optional vector OverrideGoalLoc)
+{
+	if (bStays && AllowedCoverLinks.Length == 0) return false;
+	return Super.EvaluateCover(Type, GoalActor, out_Cover, InBestCover, InBestCoverRatingTheshold, GoalEvaluator, MaxDistFromGoal, OverrideGoalLoc)
+		&& (out_Cover.Link == none || Within(out_Cover.Link.GetSlotLocation(out_Cover.SlotIdx)));
+}
+
+/** All walking begins here or in SetMoveGoal */
+function SetMovePoint(vector P, optional Actor NewMoveFocus, optional bool bInterruptable, optional float OffsetDist, optional bool bIsValidCache, optional bool bAllowedToFire = true,
+	optional bool bAllowPartialPath, optional bool bInCanPathfind = true, optional int inFocalPointYawOffset = 0)
+{
+	if (Within(P)) Super.SetMovePoint(P, NewMoveFocus, bInterruptable, OffsetDist, bIsValidCache, bAllowedToFire, bAllowPartialPath, bInCanPathfind, inFocalPointYawOffset);
+	else bReachedMoveGoal = false;
+}
+
+event SetMoveGoal(Actor A, optional Actor NewMoveFocus, optional bool bInterruptable, optional float OffsetDist, optional bool bIsValidCache, optional bool bInCanPathfind = true,
+	optional bool bForce, optional bool bAllowedToFire = true, optional bool bAllowPartialPath)
+{
+	if (A == none || Within(A.GetDestination(self))) Super.SetMoveGoal(A, NewMoveFocus, bInterruptable, OffsetDist, bIsValidCache, bInCanPathfind, bForce, bAllowedToFire, bAllowPartialPath);
+	else bReachedMoveGoal = false;
+}
+
+/** Whatever it is up to, a way round through the outside or stepping aside: at the edge it goes no further. */
+function Tick(float DeltaTime)
+{
+	local vector V, A;
+	local float DX, DY;
+
+	Super.Tick(DeltaTime);
+	if (!bStays || Pawn == none || Pawn.Physics != PHYS_Walking) return;
+	DX = Pawn.Location.X - MidX; DY = Pawn.Location.Y - MidY; V = Pawn.Velocity; A = Pawn.Acceleration;
+	if (Abs(DX) > HalfX) { if (V.X * DX > 0) V.X = 0; if (A.X * DX > 0) A.X = 0; }
+	if (Abs(DY) > HalfY) { if (V.Y * DY > 0) V.Y = 0; if (A.Y * DY > 0) A.Y = 0; }
+	if (V == Pawn.Velocity && A == Pawn.Acceleration) return;
+	Pawn.Velocity = V; Pawn.Acceleration = A;
+	if (WorldInfo.TimeSeconds - TurnedAt < 1) return;            // gives up this walk; the game then thinks of something else
+	TurnedAt = WorldInfo.TimeSeconds;
+	AbortMovementCommands();
 }
 
 defaultproperties
