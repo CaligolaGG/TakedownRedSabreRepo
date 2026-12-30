@@ -9,7 +9,7 @@ export function report(map, save) {
   console.log(`  ${(map.items.filter(i => i.type === 'room').reduce((a, r) => a + r.w * r.d, 0) / 1e6).toFixed(1)} million square units of floor`);
   // furniture that sticks in a wall, in other furniture or in a doorway
   const box = o => { const s = o.type === 'goal' ? G.GOALS[o.kind].solid && G.GOALS[o.kind].size : sizeOf(o); return s && { id: o.id, n: (o.model || o.kind).split('.').pop(), c: [o.x, o.y, o.z + s[2] / 2], h: s.map(v => v / 2), yaw: o.yaw || 0 }; }, meets = (a, b, gap = 6) => [a, b].every(p => [0, 1].every(k => { const [ux, uy] = G.rot(k ? 0 : 1, k ? 1 : 0, p.yaw), reach = q => { const [ax, ay] = G.rot(q.h[0], 0, q.yaw), [bx, by] = G.rot(0, q.h[1], q.yaw); return Math.abs(ax * ux + ay * uy) + Math.abs(bx * ux + by * uy); }; return Math.abs((a.c[0] - b.c[0]) * ux + (a.c[1] - b.c[1]) * uy) < reach(a) + reach(b) - gap; })) && Math.abs(a.c[2] - b.c[2]) < a.h[2] + b.h[2] - gap;
-  const things = map.items.filter(i => i.type === 'prop' || i.type === 'goal').map(box).filter(Boolean), walls = G.solids(map.items).map(b => ({ ...b, n: b.role })), ways = map.items.filter(i => i.type === 'door' || i.type === 'opening' && i.h > 200).map(d => ({ n: 'way ' + (d.kind || ''), c: [d.x, d.y, d.z + 100], h: [60, 100, 90], yaw: d.yaw }));
+  const things = map.items.filter(i => i.type === 'prop' || i.type === 'goal').map(box).filter(Boolean), walls = G.upright(G.solids(map.items)).map(b => ({ ...b, n: b.role })), ways = map.items.filter(i => i.type === 'door' || i.type === 'opening' && i.h > 200).map(d => ({ n: 'way ' + (d.kind || ''), c: [d.x, d.y, d.z + 100], h: [60, 100, 90], yaw: d.yaw }));
   things.forEach((t, k) => { for (const o of [...things.slice(0, k), ...walls, ...ways]) if (meets(t, o) && !(/Chair/.test(t.n) && /Table/.test(o.n))) console.log('  touches:', t.n, t.c.slice(0, 2).map(Math.round).join(), Math.round(t.c[2]), 'and', o.n, o.c.map(Math.round).join()); });
   for (const p of G.problems(map, sizeOf)) { const i = map.items.find(i => i.id === p.id); console.log(p.stop ? ' STOP' : ' note', p.text, i ? `(${i.type} ${i.x},${i.y},${i.z})` : ''); }
   if (save) {
@@ -23,7 +23,7 @@ export function room(map, z, from, spots, area, least = 110) {
   const S = 8, [x0, y0, x1, y1] = area, nx = Math.ceil((x1 - x0) / S), ny = Math.ceil((y1 - y0) / S), solid = new Uint8Array(nx * ny), put = (cx, cy, hx, hy, yaw) => {
     const r = Math.hypot(hx, hy); for (let i = Math.max(0, Math.floor((cx - r - x0) / S)); i <= Math.min(nx - 1, (cx + r - x0) / S); i++) for (let j = Math.max(0, Math.floor((cy - r - y0) / S)); j <= Math.min(ny - 1, (cy + r - y0) / S); j++) {
       const [lx, ly] = G.rot(x0 + (i + .5) * S - cx, y0 + (j + .5) * S - cy, -yaw); if (Math.abs(lx) < hx && Math.abs(ly) < hy) solid[i * ny + j] = 1; } };
-  const boxes = G.solids(map.items), floor = new Uint8Array(nx * ny);
+  const boxes = G.upright(G.solids(map.items)), floor = new Uint8Array(nx * ny);
   for (const b of boxes) if (b.role !== 'wall' && b.role !== 'ceil' && Math.abs(b.c[2] + b.h[2] - z) < 20) { const keep = solid.slice(); solid.fill(0); put(b.c[0], b.c[1], b.h[0], b.h[1], b.yaw); solid.forEach((v, i) => { floor[i] |= v; }); solid.set(keep); }
   floor.forEach((v, i) => { if (!v) solid[i] = 1; });
   for (const b of boxes) if (b.c[2] + b.h[2] > z + 32 && b.c[2] - b.h[2] < z + 175) put(b.c[0], b.c[1], b.h[0], b.h[1], b.yaw);

@@ -24,7 +24,7 @@ async function build(map, things) {
     for (const k of ix) idx.push(k + b);
   };
   const cube = new THREE.BoxGeometry(), shape = { pos: cube.attributes.position.array, idx: cube.index.array };
-  for (const b of G.solids(things)) if (b.mat !== 'Invisible') add(b.id, shape, new THREE.Matrix4().compose(V(...b.c), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -b.yaw * Math.PI / 180), new THREE.Vector3(b.h[0] * 2, b.h[2] * 2, b.h[1] * 2)));
+  for (const b of G.solids(things)) if (b.mat !== 'Invisible') add(b.id, shape, new THREE.Matrix4().compose(V(...b.c), S.turned(b), new THREE.Vector3(b.h[0] * 2, b.h[2] * 2, b.h[1] * 2)));
   await Promise.all([...new Set(things.filter(i => i.type === 'prop' && opaque(i)).map(i => i.model))].map(S.model));
   for (const it of things) {
     if (it.type === 'prop' && opaque(it)) { const m = await S.model(it.model); if (m?.solid) add(it.id, m.solid, S.matrix(it)); }
@@ -42,8 +42,9 @@ async function build(map, things) {
     let lo = 0, hi = owners.length - 1; while (lo < hi) { const m = lo + hi + 1 >> 1; owners[m][0] <= hit.face.a ? lo = m : hi = m - 1; } return owners[lo][1];
   };
 }
-// Does somebody at a see somebody at b? -> null if so, otherwise the id of what is in the way at eye level
-export const hidden = (between, a, b) => { const [head, chest] = BODY.map(z => between([a.x, a.y, a.z + EYES], [b.x, b.y, b.z + z])); return head === null || chest === null ? null : head; };
+// Does somebody at a see somebody at b? Either can also be a bare point: {point: true, x, y, z, off}, on a surface; `off` lifts the look a hair off it. -> null if so, otherwise the id of what is in the way at eye level
+export const hidden = (between, a, b) => { const [head, chest] = (b.point ? [0, 0] : BODY).map(z => between(spot(a, EYES), spot(b, z))); return head === null || chest === null ? null : head; };
+const spot = (q, z) => q.point ? [q.x + q.off[0], q.y + q.off[1], q.z + q.off[2]] : [q.x, q.y, q.z + z];
 export const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 // The numbers of the Map tab. `short` and `medium`: distances in units.

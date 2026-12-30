@@ -161,6 +161,12 @@ export const levelOf = (map, z, near = .3) => {
 const rad = Math.PI / 180;
 export const rot = (x, y, yaw) => { const c = Math.cos(yaw * rad), s = Math.sin(yaw * rad); return [x * c - y * s, x * s + y * c]; };
 
+// The directions of a thing's own X, Y and Z after turning, tilting and rolling it, in Unreal's order. The same as axes() in make_maker_map.py.
+export function axes(it) {
+  const [y, p, r] = [it.yaw, it.pitch, it.roll].map(v => (v || 0) * rad), [cy, sy, cp, sp, cr, sr] = [Math.cos(y), Math.sin(y), Math.cos(p), Math.sin(p), Math.cos(r), Math.sin(r)];
+  return [[cp * cy, cp * sy, sp], [sr * sp * cy - cr * sy, sr * sp * sy + cr * cy, -sr * cp], [-(cr * sp * cy + sr * sy), cy * sr - cr * sp * sy, cr * cp]];
+}
+export const tilted = it => !!(it.pitch || it.roll);
 const box = (it, role, mat, lx, ly, lz, w, d, h) => {   // centre and size in the item's own frame
   const [x, y] = rot(lx, ly, it.yaw || 0);
   return { id: it.id, role, mat, c: [it.x + x, it.y + y, it.z + lz], h: [w / 2, d / 2, h / 2], yaw: it.yaw || 0 };
@@ -194,7 +200,11 @@ function rawBoxes(it) {
     case 'wall': out.push(box(it, 'wall', it.mat, 0, 0, h / 2, w, d, h)); break;
     case 'floor': out.push(box(it, 'floor', it.mat, 0, 0, -T / 2, w, d, T)); break;
     case 'ceil': out.push(box(it, 'ceil', it.mat, 0, 0, it.h + T / 2, w, d, T)); break;      // z is the floor it hangs over, h how high its underside is
-    case 'block': out.push(box(it, 'block', it.mat, 0, 0, h / 2, w, d, h)); break;
+    case 'block': {
+      const b = box(it, 'block', it.mat, 0, 0, h / 2, w, d, h); out.push(b);
+      if (tilted(it)) { const up = axes(it)[2]; b.c = [it.x + up[0] * h / 2, it.y + up[1] * h / 2, it.z + up[2] * h / 2]; b.pitch = it.pitch || 0; b.roll = it.roll || 0; }       // around the middle of its underside, like an object
+      break;
+    }
     case 'stairs': {
       const n = stairSteps(it), run = w / n;
       // `open`: treads with nothing below them, like a fire escape.
@@ -255,6 +265,22 @@ export function solids(items) {
   return out;
 }
 
+// The same boxes for questions about standing and walking, which only know upright ones: a tilted block becomes a bundle of upright columns.
+const bundles = new WeakMap();
+export function upright(boxes) {
+  if (!boxes.some(tilted)) return boxes; if (bundles.has(boxes)) return bundles.get(boxes);
+  const out = boxes.flatMap(b => {
+    if (!tilted(b)) return [b]; const A = axes(b), reach = [0, 1].map(k => A.reduce((s, a, j) => s + Math.abs(a[k]) * b.h[j], 0)), n = reach.map(r => Math.min(24, Math.max(1, Math.ceil(r * 2 / 24)))), cell = reach.map((r, k) => r / n[k]), l = [];
+    for (let i = 0; i < n[0]; i++) for (let j = 0; j < n[1]; j++) {
+      const x = (2 * i + 1) * cell[0] - reach[0], y = (2 * j + 1) * cell[1] - reach[1]; let lo = -Infinity, hi = Infinity;       // where a plumb line enters and leaves the block
+      A.forEach((a, k) => { const at = a[0] * x + a[1] * y; if (Math.abs(a[2]) < 1e-6) { if (Math.abs(at) > b.h[k]) hi = -Infinity; return; } const [p, q] = [(-b.h[k] - at) / a[2], (b.h[k] - at) / a[2]]; lo = Math.max(lo, Math.min(p, q)); hi = Math.min(hi, Math.max(p, q)); });
+      if (hi - lo > .5) l.push({ id: b.id, role: b.role, mat: b.mat, part: true, c: [b.c[0] + x, b.c[1] + y, b.c[2] + (lo + hi) / 2], h: [cell[0], cell[1], (hi - lo) / 2], yaw: 0 });
+    }
+    return l;
+  });
+  bundles.set(boxes, out); bundles.set(out, out); return out;
+}
+
 // Lights that come with a room: one per about 700 units, so big rooms are lit evenly.
 export function lights(items) {
   const out = [];
@@ -304,7 +330,7 @@ export const NOTICE = { see: 'They see', shots: 'They hear shots', steps: 'Foots
 // Where an enemy with a route walks: its spawn, then its points inside its area. Between storeys the foot and the head of the best stairs are added:
 // the game takes the straight line to a point overhead, so without them the enemy stands below it and gives up.
 export function route(items, enemy, boxes = solids(items)) {
-  const points = items.filter(i => i.type === 'point' && i.of === enemy.id && inArea(enemy, i)); if (!points.length) return null;
+  const points = items.filter(i => i.type === 'point' && i.of === enemy.id && inArea(enemy, i)); if (!points.length) return null; boxes = upright(boxes);
   const free = (x, y, z) => boxes.some(b => b.role !== 'wall' && b.role !== 'ceil' && inside(b, x, y) && Math.abs(b.c[2] + b.h[2] - z) < 8) && !boxes.some(b => inside(b, x, y, 34) && b.c[2] + b.h[2] > z + 30 && b.c[2] - b.h[2] < z + 175);
   const ends = climbs(items).map(s => [-1, 1].map(k => {
     const z = k < 0 ? s.z : s.z + s.h, at = d => { const [x, y] = rot(k * (s.w / 2 + d), 0, s.yaw || 0); return { x: s.x + x, y: s.y + y, z, stairs: s.id }; };
@@ -329,7 +355,7 @@ export const routes = items => { const b = solids(items); return items.filter(i 
 // so there has to be a free spot on a floor a little nearer than that, without a wall in between. Returns such a spot, or null.
 export const USE_REACH = 14;
 export function standing(items, g, sizeOf = () => null, boxes = solids(items), ground = () => null) {
-  const k = GOALS[g.kind]; if (!k.at && g.kind !== 'Extract') return g;
+  const k = GOALS[g.kind]; if (!k.at && g.kind !== 'Extract') return g; boxes = upright(boxes);
   const at = k.at ? goalSpot(g) : { x: g.x, y: g.y, z: g.z + 60, r: g.r || 200 }, far = k.at ? at.r + USE_REACH : at.r * .6;
   const near = boxes.filter(b => Math.hypot(b.c[0] - at.x, b.c[1] - at.y) < Math.hypot(b.h[0], b.h[1]) + far + 60), walls = near.filter(b => b.role === 'wall');
   const solid = o => o.type === 'goal' ? GOALS[o.kind]?.solid ? GOALS[o.kind].size : null : o.type === 'prop' && !o.pitch && !o.roll && o.as !== 'stairs' ? sizeOf(o) : null;
@@ -352,7 +378,7 @@ export function standing(items, g, sizeOf = () => null, boxes = solids(items), g
 // `sizeOf` tells the size of a solid object (or nothing for one you can walk through).
 // `ground` finds the floor of a model under a spot (undefined: not known yet), for places where there is no drawn floor.
 export function problems(map, sizeOf = () => null, ground = () => null) {
-  const { items } = map, out = [], boxes = solids(items);
+  const { items } = map, out = [], pieces = solids(items), boxes = upright(pieces);
   const players = items.filter(i => i.type === 'player'), enemies = items.filter(i => i.type === 'enemy');
   const onFloor = q => boxes.some(b => b.role !== 'wall' && b.role !== 'ceil' && inside(b, q.x, q.y) && Math.abs(b.c[2] + b.h[2] - q.z) < 40) || ground(q) !== null;
   const say = (text, id, stop = true) => out.push({ text, id, stop });
@@ -364,7 +390,7 @@ export function problems(map, sizeOf = () => null, ground = () => null) {
   if (hinged.length > LIMITS.doors) say(`${hinged.length} hinged doors: the game version supports ${LIMITS.doors}. Sliding doors don't count.`);
   if (hinged.length > LIMITS.named && (map.name || '').length > 9) say(`A map with more than ${LIMITS.named} hinged doors needs a short name: up to 9 letters.`);
   if (!map.stock) for (const d of doors) if (slides(d) && !slideRoom(boxes, d)) say('A sliding door has too little wall beside it and will stick out when open. Press R to let it slide the other way, or move it along the wall.', d.id, false);
-  if (boxes.length > LIMITS.brushes) say(`Too many pieces (${boxes.length} of ${LIMITS.brushes}). Use fewer stairs or openings.`);
+  if (pieces.length > LIMITS.brushes) say(`Too many pieces (${pieces.length} of ${LIMITS.brushes}). Use fewer stairs or openings.`);
   for (const s of [...players, ...enemies]) {
     const who = s.type === 'player' ? 'A player spawn' : 'An enemy spawn';
     if (!onFloor(s)) say(`${who} is not standing on a floor.`, s.id);
@@ -418,6 +444,6 @@ export function problems(map, sizeOf = () => null, ground = () => null) {
 
 // Everything the exporter needs, already worked out.
 export function compile(map) {
-  const k = SKIES[map.sky];
-  return { ...map, items: map.items.map(i => i.type === 'door' && !slides(i) ? { ...i, drop: doorDrop(map, i) } : i), mission: mission(map), game: gameUrl(map), sky: k ? { key: map.sky, dome: k.dome, material: k.material, light: k.sun.slice(0, 2), sun: map.sun === false ? null : k.sun } : null, doorTypes: Object.fromEntries(Object.entries(DOORS).filter(([, d]) => !d.slide)), slideDoors: slideDoors(map.items), areas: areas(map.items), routes: routes(map.items), climbs: climbs(map.items).map(({ x, y, z, w, d, h, yaw, n, prop }) => ({ x, y, z, w, d, h, yaw: yaw || 0, n: stairSteps({ h, n }), prop: !!prop, ramp: !!ramp({ w, h, n }) })), breaks: map.items.filter(i => i.type === 'prop').map((it, n) => breakable(it) ? { n, kit: BREAKS[it.model] || null, damage: toughness(it) } : null).filter(Boolean), breakKits: BREAKS, weapons: map.items.filter(i => i.type === 'enemy').map((e, n) => ({ n, loadout: WEAPONS[e.weapon] && loadout(e.weapon) })).filter(w => w.loadout), solids: solids(map.items), lights: lights(map.items) };
+  const k = SKIES[map.sky], pieces = solids(map.items), columns = upright(pieces);       // columns: only sent when a block is tilted
+  return { ...map, items: map.items.map(i => i.type === 'door' && !slides(i) ? { ...i, drop: doorDrop(map, i) } : i), mission: mission(map), game: gameUrl(map), sky: k ? { key: map.sky, dome: k.dome, material: k.material, light: k.sun.slice(0, 2), sun: map.sun === false ? null : k.sun } : null, doorTypes: Object.fromEntries(Object.entries(DOORS).filter(([, d]) => !d.slide)), slideDoors: slideDoors(map.items), areas: areas(map.items), routes: routes(map.items), climbs: climbs(map.items).map(({ x, y, z, w, d, h, yaw, n, prop }) => ({ x, y, z, w, d, h, yaw: yaw || 0, n: stairSteps({ h, n }), prop: !!prop, ramp: !!ramp({ w, h, n }) })), breaks: map.items.filter(i => i.type === 'prop').map((it, n) => breakable(it) ? { n, kit: BREAKS[it.model] || null, damage: toughness(it) } : null).filter(Boolean), breakKits: BREAKS, weapons: map.items.filter(i => i.type === 'enemy').map((e, n) => ({ n, loadout: WEAPONS[e.weapon] && loadout(e.weapon) })).filter(w => w.loadout), solids: pieces, ...(columns === pieces ? {} : { columns }), lights: lights(map.items) };
 }

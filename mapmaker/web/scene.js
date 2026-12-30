@@ -1,6 +1,6 @@
 // Turns the map's items into three.js objects. Unreal (x, y, z-up) becomes three.js (x, z-up as y, y as z).
 import * as THREE from 'three';
-import { rot, DOORS, GOALS, goalParts } from './geometry.js';
+import { rot, axes, DOORS, GOALS, goalParts } from './geometry.js';
 
 const rad = Math.PI / 180;
 export const V = (x, y, z) => new THREE.Vector3(x, z, y);
@@ -55,18 +55,19 @@ export function surface(key) {
   return surfaceMats.get(key);
 }
 
+export const turned = b => new THREE.Quaternion().setFromRotationMatrix(matrix({ x: 0, y: 0, z: 0, yaw: b.yaw, pitch: b.pitch, roll: b.roll }, [1, 1, 1]));
 // A box with its texture lined up to the world, like the exported one.
 const FACES = [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]];
 export function solidMesh(b, mat = surface(b.mat)) {
   const size = lib.surfaces[b.mat]?.size || 128, pos = [], nor = [], uv = [], idx = [];
-  const [ox, oy] = rot(b.c[0], b.c[1], -b.yaw);
+  const [ox, oy, oz] = axes(b).map(a => a[0] * b.c[0] + a[1] * b.c[1] + a[2] * b.c[2]);       // the world's origin as the box sees it
   for (const [ax, sg] of FACES) {
     const u = (ax + 1) % 3, v = (ax + 2) % 3, base = pos.length / 3;
     for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
       const p = [0, 0, 0]; p[ax] = sg * b.h[ax]; p[u] = i * b.h[u]; p[v] = j * b.h[v];
       pos.push(p[0], p[2], p[1]);
       const n = [0, 0, 0]; n[ax] = sg; nor.push(n[0], n[2], n[1]);
-      const w = [p[0] + ox, p[1] + oy, p[2] + b.c[2]];
+      const w = [p[0] + ox, p[1] + oy, p[2] + oz];
       uv.push((ax === 0 ? w[1] : w[0]) / size, (ax === 2 ? -w[1] : w[2]) / size);
     }
     idx.push(...(sg > 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]).map(k => k + base));
@@ -74,7 +75,7 @@ export function solidMesh(b, mat = surface(b.mat)) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeBoundingBox();
-  const m = new THREE.Mesh(g, mat); m.position.copy(V(...b.c)); m.rotation.y = -b.yaw * rad; m.userData.role = b.role;
+  const m = new THREE.Mesh(g, mat); m.position.copy(V(...b.c)); m.quaternion.copy(turned(b)); m.userData.role = b.role;
   return m;
 }
 

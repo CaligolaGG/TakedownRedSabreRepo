@@ -17,7 +17,7 @@ const store = { get: (k, d) => { try { return JSON.parse(localStorage['tdx.' + k
 // ---------- the map ----------
 let map, selected = null, nextId = 1, dirty = false;
 const past = [], future = [];
-const ui = { view: '2d', level: 0, tab: 'build', gizmo: 'move', tool: null, ceil: false, walls: true, upper: true, snap: 32, text: '', group: '', from: '', carry: store.get('carry', true), door: 'Plywood', weapon: '', around: store.get('around', 'view'), measure: false, near: store.get('near', [500, 1000]), open: { enemies: true, distances: true, check: true, ...store.get('open', {}) } };      // open: which parts of the Map tab are unfolded
+const ui = { view: '2d', level: 0, tab: 'build', gizmo: 'move', tool: null, ceil: false, walls: true, upper: true, snap: 32, text: '', group: '', from: '', carry: store.get('carry', true), door: 'Plywood', weapon: '', around: store.get('around', 'view'), measure: false, spread: store.get('spread', false), near: store.get('near', [500, 1000]), open: { enemies: true, distances: true, check: true, ...store.get('open', {}) } };      // open: which parts of the Map tab are unfolded
 const base = () => G.levelBase(map, ui.level), cutAt = () => base() + 190, flags = () => map.items.filter(i => i.type === 'flag');      // cutAt: how high the top view of one of the game's maps looks into it
 const item = id => map.items.find(i => i.id === id);
 const sel = () => item(selected);
@@ -104,7 +104,7 @@ const titleOf = it => it.type === 'prop' ? lib.models.get(it.model)?.name || 'Mi
 const setLevelBox = () => { ui.level = 0; $('level').value = 1; };
 function setMap(m) {
   map = m; setLevelBox(); map.enemies ??= { auto: true, light: 5, medium: 2, heavy: 1 }; nextId = Math.max(0, ...map.items.map(i => i.id)) + 1;
-  selected = null; extra.clear(); past.length = future.length = 0; $('name').value = map.name; setDirty(false); rebuild(); renderPanel(); renderMenu(); fit();
+  selected = null; extra.clear(); points = []; past.length = future.length = 0; $('name').value = map.name; setDirty(false); rebuild(); renderPanel(); renderMenu(); fit();
 }
 function setDirty(v) { dirty = v; $('saved').textContent = v ? 'Not saved' : 'Saved'; if (map) store.set('draft', v ? map : null); }
 let before = null;
@@ -304,9 +304,9 @@ function mark() {
   if (it && !ui.tool && !dragging) {
     handle.position.copy(V(it.x, it.y, it.z + lift(it))); handle.scale.set(1, 1, 1);
     const m = new THREE.Matrix4(); S.matrix(it, [1, 1, 1]).decompose(new THREE.Vector3(), handle.quaternion, new THREE.Vector3()); m.identity();
-    let mode = ui.gizmo; if (mode === 'scale' && (!resizable(it) || extra.size) || mode === 'rotate' && !('yaw' in it)) mode = 'move';
+    let mode = ui.gizmo; if (mode === 'scale' && !picks().some(resizable) || mode === 'rotate' && !('yaw' in it)) mode = 'move';
     gizmo.setMode({ move: 'translate', rotate: 'rotate', scale: 'scale' }[mode]); gizmo.setSpace(mode === 'move' ? 'world' : 'local');
-    const free = it.type === 'prop', flat = ui.view === '2d';
+    const free = it.type === 'prop' || it.type === 'block', flat = ui.view === '2d';
     gizmo.showX = gizmo.showZ = mode !== 'rotate' || free && !flat; gizmo.showY = mode === 'rotate' || !flat; gizmo.attach(handle);
   } else if (!dragging) gizmo.detach();
   draw();
@@ -321,14 +321,32 @@ gizmo.addEventListener('dragging-changed', e => {
   if (e.value) { begin(); dragging = { kind: 'gizmo', start: { ...it }, list: together().map(i => ({ ...i })), c: pivot() }; oTop.enabled = oPersp.enabled = false; }
   else { dragging = null; oTop.enabled = ui.view === '2d'; oPersp.enabled = ui.view === '3d'; commit(); }
 });
+// The sizes of a thing in units, and how to change one of them (0 width, 1 depth, 2 height). A floor or ceiling has no height of its own.
+const real = it => { const m = it.type === 'prop' && lib.models.get(it.model); return m ? S.dims(m) : null; }, SIDES = [['w', 'sx'], ['d', 'sy'], ['h', 'sz']];
+const sizeOf = (it, k) => { if (!resizable(it) || k === 2 && thin(it)) return null; if (it.type !== 'prop') return it[SIDES[k][0]]; const d = real(it); return d && d[k] >= 1 ? d[k] * (it[SIDES[k][1]] ?? 1) : null; };
+function setSize(it, k, v) { if (sizeOf(it, k) === null) return; if (it.type === 'prop') it[SIDES[k][1]] = Math.round(clamp(v / real(it)[k], .1, 10) * 1e4) / 1e4; else it[SIDES[k][0]] = Math.max(8, tidy(v)); }
+// `it` is `s` with its sizes multiplied by k. What is not pulled stays exactly as it was.
+function scaled(it, s, k, fine) {
+  if (it.type === 'prop') { const r = v => clamp(Math.round(v * fine) / fine, .1, 10); SIDES.forEach(([, n], i) => { if (Math.abs(k[i] - 1) > 1e-6) it[n] = r((s[n] ?? 1) * k[i]); }); }
+  else if (resizable(it)) SIDES.forEach(([n], i) => { if (Math.abs(k[i] - 1) > 1e-6 && !(i === 2 && thin(it))) it[n] = Math.max(8, Math.round(s[n] * k[i] / 8) * 8); });
+}
+// Several things at once: each around its own middle, or (Spread) the group as a whole, with the distances between them.
+function scaleGroup(list, c, k, fine) {
+  k = k.map(v => Math.max(.05, v)); const low = Math.min(...list.map(i => i.z)), yaw = item(selected)?.yaw || 0;
+  for (const s of list) {
+    const it = Object.assign(item(s.id), s); if (!ui.spread) { if (isPicked(it.id)) scaled(it, s, k, fine); continue; }
+    const cross = Math.round(((s.yaw || 0) - yaw) / 90) & 1; if (isPicked(it.id)) scaled(it, s, cross ? [k[1], k[0], k[2]] : k, fine);       // one that stands across is pulled by its other side
+    const [x, y] = G.rot(s.x - c.x, s.y - c.y, -yaw), [u, v] = G.rot(x * k[0], y * k[1], yaw); it.x = tidy(c.x + u); it.y = tidy(c.y + v); it.z = tidy(low + (s.z - low) * k[2]); if (it.type === 'ceil') it.h = Math.max(8, Math.round(s.h * k[2] / 8) * 8);
+  }
+}
 // With Ctrl only the side that was grabbed moves: it follows the mouse and stops at the grid, the opposite side stays where it is.
 function oneSide(it, s) {
   const prop = it.type === 'prop', info = prop && lib.models.get(it.model); if (prop && !info) return;
-  const real = prop ? S.dims(info) : null, size = prop ? [s.sx ?? 1, s.sy ?? 1, s.sz ?? 1].map((k, i) => k * real[i]) : [s.w, s.d, s.h], back = handle.quaternion.clone().invert();
+  const real = prop ? S.dims(info) : null, size = prop ? [s.sx ?? 1, s.sy ?? 1, s.sz ?? 1].map((k, i) => k * real[i]) : [s.w, s.d, s.h], back = handle.quaternion.clone().invert(), own = new THREE.Quaternion().setFromRotationMatrix(S.matrix(s, [1, 1, 1]));      // own: of several, each moves the same side of itself
   const from = gizmo.pointStart.clone().applyQuaternion(back), to = gizmo.pointEnd.clone().applyQuaternion(back), at = V(s.x, s.y, s.z); Object.assign(it, s);
   for (const [name, k] of [['x', 0], ['z', 1], ['y', 2]]) {                 // the handle's axes, and which size they stand for
     if (!gizmo.axis?.includes(name.toUpperCase()) || k === 2 && thin(it) || real && real[k] < 1) continue;
-    const side = from[name] < 0 ? -1 : 1, dir = new THREE.Vector3(+(name === 'x'), +(name === 'y'), +(name === 'z')).applyQuaternion(handle.quaternion), up = k === 2;
+    const side = from[name] < 0 ? -1 : 1, dir = new THREE.Vector3(+(name === 'x'), +(name === 'y'), +(name === 'z')).applyQuaternion(own), up = k === 2;
     const main = ['x', 'y', 'z'].find(a => Math.abs(dir[a]) > .999), grid = up ? 8 : ui.snap, reach = up ? (side > 0 ? size[k] : 0) : size[k] / 2;       // from the origin to that side
     let grow = (to[name] - from[name]) * side;
     if (main) { const way = Math.sign(dir[main]) * side, edge = V(s.x, s.y, s.z)[main] + way * reach; grow = (Math.round((edge + way * grow) / grid) * grid - edge) * way; }       // the side itself lands on the grid
@@ -352,12 +370,11 @@ gizmo.addEventListener('objectChange', () => {
     if (it.type === 'door') { Object.assign(it, wallSpot(it.x, it.y, it.z, it.id) || {}); roomy(it); }
   } else if (gizmo.mode === 'rotate') {
     const a = S.angles(handle.quaternion), q = v => ui.snap > 1 ? Math.round(v / 15) * 15 % 360 : v;
-    it.yaw = q(a.yaw); if (it.type === 'prop') { it.pitch = q(a.pitch); it.roll = q(a.roll); }
-  } else if (ctrl && gizmo.axis !== 'XYZ') oneSide(it, s);
+    it.yaw = q(a.yaw); if (it.type === 'prop' || it.type === 'block') { it.pitch = q(a.pitch); it.roll = q(a.roll); }
+  } else if (ctrl && gizmo.axis !== 'XYZ') { for (const i of dragging.list) if (isPicked(i.id) && resizable(i)) oneSide(item(i.id), i); }
+  else if (extra.size) scaleGroup(dragging.list, dragging.c, [handle.scale.x, handle.scale.z, handle.scale.y], gizmo.axis === 'XYZ' ? 100 : 20);
   else {
-    const k = handle.scale; Object.assign(it, { x: s.x, y: s.y, z: s.z });
-    if (it.type === 'prop') { const fine = gizmo.axis === 'XYZ' ? 100 : 20, r = v => clamp(Math.round(v * fine) / fine, .1, 10); it.sx = r((s.sx ?? 1) * k.x); it.sy = r((s.sy ?? 1) * k.z); it.sz = r((s.sz ?? 1) * k.y); }
-    else { const r = v => Math.max(8, Math.round(v / 8) * 8); it.w = r(s.w * k.x); it.d = r(s.d * k.z); if (!thin(it)) it.h = r(s.h * k.y); }
+    Object.assign(it, { x: s.x, y: s.y, z: s.z }); scaled(it, s, [handle.scale.x, handle.scale.z, handle.scale.y], gizmo.axis === 'XYZ' ? 100 : 20);
   }
   rebuild(); renderPanel();
 });
@@ -411,11 +428,11 @@ function hint(t) {
 }
 // The first solid surface under the mouse (or along another ray): the thing, the point, which way it faces, and what part of a room it is.
 const SOLID = ['room', 'wall', 'floor', 'ceil', 'block', 'stairs', 'prop'];
-function surface(leave, by = ray) {
+function surface(leave, by = ray, all = false) {                 // all: also doors, objectives and what one can walk through
   if (by === ray) content.updateMatrixWorld();
   for (const hit of by.intersectObjects(content.children, true)) {
     let o = hit.object, ok = !!hit.face && o.userData.role !== 'mark'; for (let p = o; p; p = p.parent) { if (!p.visible) ok = false; if (p.userData.id) o = p; }
-    const it = ok && item(o.userData.id); if (!it || !SOLID.includes(it.type) || it.thru || it.type === 'prop' && lib.models.get(it.model)?.solid === 'none' || leave(it) || renderer.clippingPlanes.length && hit.point.y > cutAt() + 60) continue;
+    const it = ok && item(o.userData.id); if (!it || !(SOLID.includes(it.type) || all && ['door', 'goal'].includes(it.type)) || !all && (it.thru || it.type === 'prop' && lib.models.get(it.model)?.solid === 'none') || leave(it) || renderer.clippingPlanes.length && hit.point.y > cutAt() + 60) continue;
     const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld); if (n.dot(by.ray.direction) > 0) n.negate();
     return { it, p: hit.point, n, role: hit.object.userData.role };
   }
@@ -485,7 +502,8 @@ function ghostOf(it, k) {
   if (it.type === 'prop') { S.model(it.model).then(m => { if (!m || ghostKey !== k) return; const o = new THREE.Mesh(m.g, m.mats); o.matrixAutoUpdate = false; o.matrix.copy(S.matrix(it)); ghost.add(o); draw(); }); return; }
   if (['player', 'enemy', 'door', 'goal', 'flag'].includes(it.type)) { const o = it.type === 'flag' ? S.flag() : it.type === 'goal' ? goalObject(it) : it.type === 'door' ? doorObject(it.kind) : S.figure(it.type); o.position.copy(V(it.x, it.y, it.z)); o.rotation.y = -(it.yaw || 0) * Math.PI / 180; ghost.add(o); return; }
   const box = (c, h, yaw, fill = true) => { for (const [G3, m, n] of fill ? [[cubeG, ghostF, 10], [edgeG, ghostM, 11]] : [[edgeG, ghostM, 11]]) {
-    const o = G3 === cubeG ? new THREE.Mesh(G3, m) : new THREE.LineSegments(G3, m); o.scale.set(h[0] * 2, h[2] * 2, h[1] * 2); o.position.copy(V(...c)); o.rotation.y = -(yaw || 0) * Math.PI / 180; o.renderOrder = n; ghost.add(o); } };
+    const o = G3 === cubeG ? new THREE.Mesh(G3, m) : new THREE.LineSegments(G3, m); o.scale.set(h[0] * 2, h[2] * 2, h[1] * 2); o.position.copy(V(...c)); if (yaw?.c) o.quaternion.copy(S.turned(yaw)); else o.rotation.y = -(yaw || 0) * Math.PI / 180; o.renderOrder = n; ghost.add(o); } };
+  if (it.type === 'block') { const [b] = G.solids([it]); return box(b.c, b.h, b); }
   const hh = thin(it) ? 16 : it.h || 28, up = it.type === 'ceil' ? it.h + 8 : it.type === 'floor' ? -8 : it.type === 'light' ? 0 : hh / 2;
   if (it.type !== 'stairs') return box([it.x, it.y, it.z + up], [(it.w || 28) / 2, (it.d || 28) / 2, hh / 2], it.yaw, it.type !== 'room');
   for (const b of G.solids([it])) box(b.c, b.h, b.yaw);                   // step by step, with an arrow that points up
@@ -575,7 +593,7 @@ addEventListener('keydown', e => {
   else if (e.ctrlKey && k === 'v') { e.preventDefault(); paste(); }
   else if (e.ctrlKey && k === 'a') { e.preventDefault(); setTool(null); choose(map.items.filter(i => G.levelOf(map, i.z) === ui.level).map(i => i.id)); }
   else if (e.ctrlKey) return;
-  else if (k === 'escape') tool ? setTool(null) : select(null);
+  else if (k === 'escape') { if (!tool && points.length) { points = []; if (selected === null) { renderPanel(); draw(); } } tool ? setTool(null) : select(null); }
   else if (k === 'delete' || k === 'backspace') remove();
   else if (k === 'r') { const a = e.shiftKey ? 15 : 90; if (tool) { placeYaw = (placeYaw + a) % 360; ghostKey = ''; hint(`Turned to ${placeYaw}°.`); followMouse(); } else if (it && together().length > 1) turnBy(a); else if (it && 'yaw' in it) edit(() => { it.yaw = (it.yaw + (it.type === 'door' ? 180 : a)) % 360; }); }
   else if (k === 'g' || k === 't' || k === 'b') setGizmo({ g: 'move', t: 'rotate', b: 'scale' }[k]);
@@ -781,20 +799,34 @@ function renderMapTab(m) {
 // ---------- distances and sight ----------
 const units = v => v === null ? '\u2013' : Math.round(v).toLocaleString('en-US'), isSpawn = i => i?.type === 'player' || i?.type === 'enemy';
 const stat = (label, value) => h('div', { className: 'stat' }, h('span', {}, ...[label].flat()), typeof value === 'object' ? value : h('span', { textContent: value }));
-let measuring = 0;
+let measuring = 0, points = [];               // points: placed with the right mouse button, {point, x, y, z, on}
+function measurePoint(e) {
+  aim(e); const hit = surface(i => i.type === 'prop' && lib.models.get(i.model)?.group === 'Plants', ray, true), g = hit ? null : ground(base()); if (!hit && !g) return;
+  const n = hit ? hit.n : V(0, 0, 1), at = hit ? hit.p : V(g.x, g.y, base()), part = { floor: 'floor', ceil: 'ceiling', wall: 'wall' }[hit?.role];
+  const q = { point: true, x: tidy(at.x), y: tidy(at.z), z: tidy(at.y), off: [n.x, n.z, n.y], on: hit ? `Point on ${(part || titleOf(hit.it)).toLowerCase()}` : 'Point' }, spawns = picks().filter(isSpawn).length;
+  if (spawns > 1) choose([]);
+  points = spawns || points.length > 1 ? [q] : [...points, q]; renderPanel(); draw();
+}
+{ let down = null;                            // a click, not a drag: that turns or moves the view
+  canvas.addEventListener('pointerdown', e => { down = e.button === 2 ? { x: e.clientX, y: e.clientY } : null; });
+  canvas.addEventListener('pointerup', e => { if (e.button === 2 && down && ui.measure && !playing && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 4) measurePoint(e); if (e.button === 2) down = null; });
+}
 function showMeasure(p) {                     // Measure is on: the two selected spawns, at the top of the right side and as a line in the map
-  const l = picks(), turn = ++measuring; sightLine.children.forEach(o => { o.geometry.dispose(); o.material.dispose(); }); sightLine.clear(); if (!ui.measure) return;
+  const s = picks().filter(isSpawn), l = picks().length === 2 && s.length === 2 ? s : s.length === 1 ? [...s, ...points.slice(-1)] : points, turn = ++measuring; sightLine.children.forEach(o => { o.geometry.dispose(); o.material.dispose(); }); sightLine.clear(); if (!ui.measure) return;
   const box = h('div', { id: 'measured' }, h('h3', { textContent: 'Measure' })); p.append(box);
-  if (l.length !== 2 || !l.every(isSpawn)) return box.append(h('p', { className: 'dim', textContent: l.length === 1 && isSpawn(l[0]) ? 'Now Shift-click a second spawn.' : 'Select two spawns, of players or enemies: click one, then Shift-click the other.' }));
-  const [a, b] = l, up = Math.abs(a.z - b.z), view = h('b', { textContent: '\u2026' }), why = h('p', { className: 'dim' });
-  box.append(stat('Distance', h('b', { textContent: units(apart(a, b)) })), ...(up ? [stat('On the map', units(Math.hypot(a.x - b.x, a.y - b.y))), stat('Height difference', units(up))] : []), stat('Line of sight', view), why);
+  const dots = l.filter(q => q.point);
+  if (dots.length) { const o = new THREE.Points(new THREE.BufferGeometry().setFromPoints(dots.map(q => V(q.x, q.y, q.z))), new THREE.PointsMaterial({ color: 0xffc46b, size: 9, sizeAttenuation: false, depthTest: false, transparent: true })); o.renderOrder = 13; sightLine.add(o); draw(); }
+  const clear = () => points.length ? h('div', { className: 'row' }, h('button', { textContent: 'Clear points', title: 'Esc', onclick: () => { points = []; renderPanel(); draw(); } })) : null, name = q => q.point ? q.on : KINDS[q.type].label;
+  if (l.length < 2) return box.append(h('p', { className: 'dim', textContent: !l.length ? 'Right-click two points in the map. Or select two spawns: click one, then Shift-click the other.' : l[0].point ? 'Now right-click a second point, or click a spawn.' : 'Now right-click a point, or Shift-click a second spawn.' }), ...[clear()].filter(Boolean));
+  const [a, b] = l, high = Math.abs(a.z - b.z), up = high < .5 ? 0 : high, view = h('b', { textContent: '\u2026' }), why = h('p', { className: 'dim' });
+  box.append(h('p', { className: 'dim', textContent: `${name(a)} to ${name(b).toLowerCase()}` }), stat('Distance', h('b', { textContent: units(apart(a, b)) })), ...(up ? [stat('On the map', units(Math.hypot(a.x - b.x, a.y - b.y))), stat('Height difference', units(up))] : []), stat('Along X, Y', `${units(Math.abs(a.x - b.x))}, ${units(Math.abs(a.y - b.y))}`), stat('Line of sight', view), why, ...(dots.length ? [clear()] : []));
   sight(map).then(between => {
     if (turn !== measuring) return; let by = hidden(between, a, b); if (by !== null && hidden(between, b, a) === null) by = null;      // it is enough if one of them can see the other
     const free = by === null; view.textContent = free ? 'Yes' : 'No'; view.className = free ? 'yes' : 'no'; why.textContent = free ? 'Nothing solid is between them.' : `In the way: ${titleOf(item(by)).toLowerCase()}.`;
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b].map(q => V(q.x, q.y, q.z + 150))), new THREE.LineBasicMaterial({ color: free ? 0x7ed08a : 0xff8a75, depthTest: false, transparent: true })); line.renderOrder = 12; sightLine.add(line); draw();
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b].map(q => V(q.x, q.y, q.z + (q.point ? 0 : 150)))), new THREE.LineBasicMaterial({ color: free ? 0x7ed08a : 0xff8a75, depthTest: false, transparent: true })); line.renderOrder = 12; sightLine.add(line); draw();
   }).catch(e => { console.error(e); if (turn === measuring) view.textContent = 'could not be worked out'; });
 }
-function setMeasure(on) { ui.measure = $('measure').checked = on; renderPanel(); draw(); }
+function setMeasure(on) { ui.measure = $('measure').checked = on; if (!on) points = []; renderPanel(); draw(); }
 let figures = null, figuring = 0;             // the last numbers, shown until the new ones are ready
 function distanceBox() {
   const box = h('div', { id: 'distances' }), again = () => { const turn = ++figuring; box.classList.add('old'); setTimeout(async () => {
@@ -827,6 +859,16 @@ function weaponPicker(now, pick) {            // now: what the chosen enemies ca
     ...Object.entries(groups).map(([g, l]) => h('optgroup', { label: g }, ...l.map(([k, n]) => opt(k, n))))),
     h('p', { className: 'dim', textContent: one === '' ? 'The game picks: mostly AKM, M5 and AK-74, sometimes a shotgun or only a pistol.' : one === null ? 'Pick one to give it to all of them.' : 'Always this weapon' + (G.WEAPONS[one]?.[1] === 'Pistols' ? '.' : ', with a pistol as a spare.') }));
 }
+function sizeFields(l) {                       // for several things: one number for all of them, or a percentage
+  const some = l.filter(resizable); if (!some.length) return [];
+  const num = (label, k) => {
+    const v = some.map(i => sizeOf(i, k)).filter(x => x !== null).map(x => Math.round(x * 10) / 10); if (!v.length) return null; const same = v.every(x => x === v[0]);
+    return field(label, h('input', { type: 'number', min: 1, step: 8, value: same ? v[0] : '', placeholder: 'different', title: same ? '' : `From ${Math.min(...v)} to ${Math.max(...v)}`, onchange: e => { const n = parseFloat(e.target.value); if (n > 0) edit(() => { for (const i of some) setSize(i, k, clamp(n, 1, 16000)); }); else renderPanel(); } }));
+  };
+  const all = h('input', { type: 'number', min: 10, max: 1000, step: 10, value: 100, title: 'All sizes, in percent of what they are now', onchange: e => { const n = parseFloat(e.target.value); if (n > 0 && n !== 100) edit(() => { const f = clamp(n, 10, 1000) / 100; scaleGroup(together().map(i => ({ ...i })), pivot(), [f, f, f], 1e4); }); else renderPanel(); } });
+  return [h('h4', { textContent: some.length === l.length ? 'Size of all' : `Size of ${some.length} of them` }), num('Width', 0), num('Depth', 1), num('Tall', 2), field('Percent', all),
+    h('label', { className: 'choice', title: 'Also changes the distances between them, as if they were one thing' }, h('input', { type: 'checkbox', checked: ui.spread, onchange: e => { ui.spread = e.target.checked; store.set('spread', ui.spread); } }), h('span', { textContent: 'Resize as one group: distances too' }))].filter(Boolean);
+}
 function renderPanel() {
   const p = $('panel'), it = sel();
   if (p.contains(document.activeElement) && dragging == null && document.activeElement.type === 'number') document.activeElement.blur?.();
@@ -849,7 +891,7 @@ function renderPanel() {
     const along = together().length - l.length;
     p.append(h('h3', { textContent: `${l.length} things selected` }), h('p', { className: 'dim', textContent: Object.entries(kinds).map(([k, n]) => `${k}: ${n}`).join(', ') + (along ? `. With ${along} more inside the rooms.` : '.') }),
       h('p', { className: 'dim', textContent: 'Drag any of them to move all. Shift-click takes one out.' }), ...(l.some(i => i.type === 'room') ? [carry()] : []),
-      h('div', { className: 'row' }, h('button', { textContent: 'Turn 90°', title: 'R', onclick: () => turnBy(90) })), acts());
+      h('div', { className: 'row' }, h('button', { textContent: 'Turn 90°', title: 'R', onclick: () => turnBy(90) })), acts(), ...sizeFields(l));
     const doors = l.filter(i => i.type === 'door'); if (doors.length) p.append(h('h4', { textContent: `Look of the ${doors.length > 1 ? doors.length + ' doors' : 'door'}` }), doorPicker(null, k => setDoors(doors, k)));
     const armed = l.filter(i => i.type === 'enemy'); if (armed.length) p.append(h('h4', { textContent: `Weapon of the ${armed.length > 1 ? armed.length + ' enemies' : 'enemy'}` }), weaponPicker(armed.map(i => i.weapon || ''), k => setWeapons(armed, k)), ...areaFields(armed));
     const things = l.filter(i => i.type === 'prop' && !i.thru && (lib.models.get(i.model)?.solid ?? 'none') !== 'none'); if (things.length) p.append(h('h4', { textContent: things.length > 1 ? `Destructible: ${things.length} objects` : 'Destructible: 1 object' }), ...breakFields(things)); worksAs(p, things); return;
@@ -858,7 +900,7 @@ function renderPanel() {
   const check = (label, k) => field(label, h('input', { type: 'checkbox', checked: !!it[k], onchange: e => edit(() => { it[k] = e.target.checked; }) }));
   const mats = (label, k) => [h('h4', { textContent: `${label}: ${nice(it[k])}` }), h('div', { className: 'swatches' }, ...Object.entries(lib.surfaces).filter(([key]) => key !== 'Invisible' || it.type === 'block').map(([key, s]) => { const b = h('button', { title: nice(key), className: it[k] === key ? 'on' : '', onclick: () => edit(() => { it[k] = key; }) }); b.setAttribute('aria-label', nice(key)); if (s.tex) b.style.backgroundImage = `url(assets/t/${s.tex})`; else b.textContent = 'none'; if (s.grey) b.style.filter = `grayscale(${s.grey})`; return b; }))];
   p.append(h('h3', { textContent: titleOf(it) }), h('h4', { textContent: 'Position' }), num('X', 'x'), num('Y', 'y'), num(it.type === 'ceil' ? 'Floor height' : 'Height', 'z'));
-  if (!['light', 'point', 'flag'].includes(it.type)) { p.append(h('h4', { textContent: 'Rotation' }), num(it.type === 'prop' ? 'Turn' : 'Degrees', 'yaw', { step: 15 })); if (it.type === 'prop') p.append(num('Tilt', 'pitch', { step: 15 }), num('Roll', 'roll', { step: 15 })); }
+  if (!['light', 'point', 'flag'].includes(it.type)) { p.append(h('h4', { textContent: 'Rotation' }), num(it.type === 'prop' || it.type === 'block' ? 'Turn' : 'Degrees', 'yaw', { step: 15 })); if (it.type === 'prop' || it.type === 'block') p.append(num('Tilt', 'pitch', { step: 15 }), num('Roll', 'roll', { step: 15 })); }
   if (it.type === 'prop') {
     const m = lib.models.get(it.model); p.append(h('h4', { textContent: 'Size' }));
     if (m) {

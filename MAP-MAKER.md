@@ -38,7 +38,7 @@ What is different from the original:
 ## The screen
 
 - **Left:** what you can add, in the tabs Build, Objects, Spawns, Objectives and Map. Drag its right edge to make it wider or narrower; a double-click brings the usual width back. Click a heading in the **Map** tab to fold or unfold that part. The editor remembers both.
-- **Middle:** your map, as **Top 2D** or **3D**. **Storey** is the floor you work on: type any whole number. 1 is the ground floor, 0 the one below it, then -1 and so on. **Ceilings** and **Walls** show or hide the ceilings and walls you drew. **Flags** jumps to your editor flags. **Snap** sets the grid. **Measure** shows how far apart two spawns are (see [Distances and sight](#distances-and-sight)).
+- **Middle:** your map, as **Top 2D** or **3D**. **Storey** is the floor you work on: type any whole number. 1 is the ground floor, 0 the one below it, then -1 and so on. **Ceilings** and **Walls** show or hide the ceilings and walls you drew. **Flags** jumps to your editor flags. **Snap** sets the grid. **Measure** shows how far apart two points or spawns are (see [Distances and sight](#distances-and-sight)).
 - **Right:** position, rotation, size and other settings of what you selected.
 
 **Save** keeps your map in `mapmaker\maps`. The version before the last save is kept as a `.bak` file. Map names have up to 14 letters, digits and `_`, and start with a letter.
@@ -54,7 +54,7 @@ What is different from the original:
 | **Door** | Click on a wall. Pick one of 13 looks on the right: 10 hinged, 3 sliding. |
 | **Opening** | Doorway, window or hole in the floor. For a window, raise it and make it less tall. |
 | **Stairs** | Click. They go one storey up and cut the hole in the floor above. You walk on them smoothly, like on a ramp. Stairs steeper than 45 degrees feel like steps. **Open underneath** leaves out everything below the steps, like a fire escape. |
-| **Cover block** | Click, then resize it. |
+| **Cover block** | Click, then resize it. It turns in every direction, for ramps, slanted roofs or beams: use **Rotate** in 3D, or **Turn**, **Tilt** and **Roll** on the right. It turns around the middle of its underside, so raise it afterwards if a corner sinks into the floor. People can walk up slopes of up to 45 degrees, but only stairs count as a way to another storey for enemy routes. |
 | **Light** | Extra light. Rooms already have their own. |
 | **Editor flag** | Click. A note for yourself, with a name and a description on the right. It is not in the game. Pick it in **Flags** at the top and the camera goes there. |
 
@@ -154,7 +154,13 @@ The **Map** tab has **Enemy distances**. The numbers follow every change you mak
 - how many comrades an enemy has within a **short** and a **medium** distance, and how many enemies have nobody that near. Type your own distances, in units. The editor remembers them for all maps.
 - which guards see a start, from where they stand or from a point on their route. Click one to go to it.
 
-Turn on **Measure** at the top to compare any two spawns, of players or enemies: click one, then `Shift`-click the other. The right side shows the distance, whether they can see each other and, if not, what is in the way. The line in the map is green for a free view and red for a blocked one.
+Turn on **Measure** at the top to compare two things:
+
+- **Two points:** right-click them, on a wall, floor, object or anything else. A third right-click starts again. Holding the right button and dragging still moves the view.
+- **A spawn and a point:** click the spawn, then right-click the point.
+- **Two spawns,** of players or enemies: click one, then `Shift`-click the other.
+
+The right side shows the distance, the height difference, how far apart they are along X and Y, whether one can see the other and, if not, what is in the way. The line in the map is green for a free view and red for a blocked one. **Clear points** or `Esc` removes the points. They are not saved with the map.
 
 Walls, closed doors and solid objects block the view. Glass, plants, invisible blocks and objects you can walk through do not.
 
@@ -243,6 +249,8 @@ Choose it in the **Map** tab, under **Sky**. You see it through windows and open
 | `P` | In 3D: turn the camera around the view or around the selection |
 | `Ctrl`+`Z`, `Ctrl`+`Y` | Undo, redo |
 | `Ctrl`+`S` | Save |
+
+**Resizing several things:** select them and pull the **Resize** handles: each one grows by the same factor, around its own middle. On the right, **Width**, **Depth** and **Tall** give all of them the same size, for example the same height for all walls. **Percent** makes them bigger or smaller together. Turn on **Resize as one group** to change the distances between them too, as if they were one thing. Spawns and doors keep their size.
 
 A room takes everything in it along when you move, copy or delete it. Turn off **Take along** on the right to handle the room alone. Copied enemies keep their weapon and route. Player spawns in a copied room stay out, because a map needs only one set.
 

@@ -216,9 +216,9 @@ def make_doors(doors, types, target):
 # ---------- the map itself ----------
 def brush(name, b):
     """An additive box that may be turned, with its texture lined up to the world."""
-    c, h, yaw = b['c'], b['h'], b['yaw']; seen = b['mat'] != 'Invisible'; s = materials.uv_scale(b['mat']) if seen else 1.0
+    c, h, A = b['c'], b['h'], axes(b); seen = b['mat'] != 'Invisible'; s = materials.uv_scale(b['mat']) if seen else 1.0
     v = lambda q: ','.join('%+013.6f' % x for x in q)
-    turn = lambda q: (*spin(q[0], q[1], yaw), q[2])
+    turn = lambda q: tuple(sum(q[j] * A[j][k] for j in range(3)) for k in range(3))
     L = ["      Begin Actor Class=Brush Name=%s Archetype=Brush'Engine.Default__Brush'" % name, '         CsgOper=CSG_Add',
          '         Begin Brush Name=Model_%s' % name, '            Begin PolyList']
     if not seen: L[:2] = ["      Begin Actor Class=BlockingVolume Name=%s Archetype=BlockingVolume'Engine.Default__BlockingVolume'" % name]      # nobody sees it, nobody can pass
@@ -333,7 +333,7 @@ def stair_helpers(n, it, ramp):
 
 def cover_points(solids, props, lib, avoid):
     """Places next to boxes, desks and so on where enemies can take cover."""
-    things = [dict(b, z=b['c'][2] - b['h'][2]) for b in solids if b['role'] == 'block']
+    things = [dict(b, z=b['c'][2] - b['h'][2]) for b in solids if b['role'] == 'block' and not b.get('part')]      # nobody hides behind a slanted one
     for it in props:
         i = lib[it['model']]; h = [(i['hi'][k] - i['lo'][k]) * it['s' + 'xyz'[k]] / 2 for k in range(3)]
         if i['solid'] != 'none' and not it['pitch'] and not it['roll'] and not it.get('as'):
@@ -426,7 +426,7 @@ def make_t3d(data, lib, own={}):
     for n, l in enumerate(data['lights']):
         col = tuple(int(l['color'][k:k + 2], 16) for k in (1, 3, 5))
         L += spot_light('Lamp%d' % n, l, col) if l.get('spot') else static_light('Lamp%d' % n, l['x'], l['y'], l['z'], l['radius'], l['bright'], col)
-    cover = [(x, y, z - 58, yaw) for x, y, z, yaw in data['cover']] if data.get('cover') else cover_points(solids, props, lib, players + enemies + of('point'))
+    cover = [(x, y, z - 58, yaw) for x, y, z, yaw in data['cover']] if data.get('cover') else cover_points(data.get('columns', solids), props, lib, players + enemies + of('point'))
     for n, (x, y, z, yaw) in enumerate(cover):
         L += simple_actor('CoverLink', 'Cover_%d' % n, x, y, z + 58, unr(yaw))
     for n, s in enumerate(players):                          # both insertion points, whichever the player's profile asks for
@@ -458,9 +458,9 @@ def make_t3d(data, lib, own={}):
     if data.get('stock') and not bounds:
         at = np.array([[p[k] for k in 'xyz'] for p in players + enemies]); bounds = [(at.min(0) - 1200).tolist(), (at.max(0) + 1200).tolist()]
     solids = [b for b in solids if b['mat'] != 'Invisible'] + ([dict(c=[(a + b) / 2 for a, b in zip(*bounds)], h=[(b - a) / 2 for a, b in zip(*bounds)], box=True)] if bounds else [])
-    reach = lambda b, k=0: b['h'][k] if b.get('box') else math.hypot(b['h'][0], b['h'][1])
-    lo = [min(b['c'][k] - (b['h'][2] if k == 2 else reach(b, k)) for b in solids) for k in range(3)]
-    hi = [max(b['c'][k] + (b['h'][2] if k == 2 else reach(b, k)) for b in solids) for k in range(3)]
+    slant = lambda b: b.get('pitch') or b.get('roll'); reach = lambda b, k=0: b['h'][k] if b.get('box') or k == 2 and not slant(b) else math.hypot(*b['h'][:3 if slant(b) else 2])
+    lo = [min(b['c'][k] - reach(b, k) for b in solids) for k in range(3)]
+    hi = [max(b['c'][k] + reach(b, k) for b in solids) for k in range(3)]
     L += volume('LightmassImportanceVolume', 'Importance', [v - 32 for v in lo], [v + 32 for v in hi])
     mid = [(a + b) / 2 for a, b in zip(lo, hi)]
     s = min(players + enemies, key=lambda s: math.dist((s['x'], s['y']), mid[:2]))         # a spot that surely stands on a floor
