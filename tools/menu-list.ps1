@@ -1,5 +1,6 @@
 # Tells the menu in the game which maps there are: writes TakedownGame\Localization\INT\TDXMaps.int, a text file the game can read.
-# Maps: id;modes;title;light,medium,heavy      modes: see tools\menu\TDXMenu.uc. The last part only for maps that don't know their enemies themselves.
+# Maps: id;modes;title;light,medium,heavy;entrances      modes: see tools\menu\TDXMenu.uc. The numbers of enemies only for maps that don't know them themselves,
+# entrances only if there are two to choose from.
 # -PassThru  returns the lines of the maps from the map maker instead of writing the file. -Out <file>  writes the file for friends, without our address.
 # -Start <map>  the game goes straight into this map.
 param([switch]$PassThru, [string]$Out, [string]$Start)
@@ -7,7 +8,7 @@ $root = Split-Path $PSScriptRoot; $maps = "$root\game\TakedownGame\CookedPC\Maps
 $list = @(foreach ($f in Get-ChildItem "$root\mapmaker\built" -Filter *.game -ErrorAction SilentlyContinue | Sort-Object BaseName) {
     $n = $f.BaseName
     if (-not (Test-Path "$root\mapmaker\built\$n.menu") -or -not (Test-Path "$maps\TDX_$n.umap")) { continue }
-    "$n;$(if ((Get-Content $f.FullName -TotalCount 1) -match 'BombDisarm') { 'OT' } else { 'T' });$($n -replace '_', ' ')"
+    "$n;$(if ((Get-Content $f.FullName -TotalCount 1) -match 'BombDisarm') { 'OT' } else { 'T' });$($n -replace '_', ' ')$(if ((Get-Content "$root\mapmaker\built\$n.menu" -TotalCount 1) -eq '2') { ';;2' })"
 })
 if ($PassThru) { return $list }
 if (-not $Out) {      # our first co-op map, made by script

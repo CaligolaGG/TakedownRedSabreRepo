@@ -100,6 +100,19 @@ Both are in the **Spawns** tab. The arrow shows where they look.
 - **Players:** up to 6, one spawn each. Place at least 4 for a team of 4.
 - **Enemies:** one per spawn. Keep them at least one room away from the players, or they shoot at once.
 
+### Entrances
+
+An entrance is a green rectangle where players start. A map can have two, **A** and **B**, and then every player chooses one in the game (`F2`).
+
+1. In **Spawns**, click **Entrance** and drag a rectangle on the floor. Do it again for the second one.
+2. Place the player spawns inside. Give each entrance 4, for a team of 4.
+
+- Once there is an entrance, player spawns only go inside one. A spawn you drag out comes back to the edge. Spawns that were already elsewhere stay there and show up red in the checks: move them in or delete them.
+- Moving or turning an entrance takes its spawns along. Deleting it leaves them.
+- **Make it A** (or **B**) on the right swaps the two letters.
+- With one entrance everybody starts there. Without any, spawns can be anywhere, and the game picks one of them. So older maps work as before, without a new build.
+- If an entrance has too few spawns, the players who don't fit start at the other one.
+
 ### How many enemies, and which armor
 
 In the **Map** tab, **Use all** puts an enemy on every spawn, with a mix of light, medium and heavy armor. Turn it off to set the numbers yourself.
@@ -287,6 +300,7 @@ Start `play.bat`. It is the only file you need, alone and with friends. A menu o
 |---|---|
 | **Map** | Your maps and the game's own. `Enter` shows the whole list. |
 | **Mode** | Objectives: do the tasks of the map. Tango Hunt: just kill all enemies. The game's own maps also have Bomb Disarm, Mission, and modes against each other, which need 2 players. |
+| **Entrance** | `A` or `B`: where you start, on maps with two entrances, such as the game's own. Only for you: friends choose their own. It counts from the next start and is remembered. On other maps it says **picked by the game**. |
 | **Enemies** | Normal: as set in the map maker. Few: half of them. Many: one on every enemy spawn. |
 | **Time limit** | As the map says, or your own |
 | **Enemies notice** | Four fields to type any whole number into, in units: how far enemies **see**, how far they hear **shots** and **footsteps**, and how near **comrades** must be to be called when one of them sees you. A person is about 180 units tall. An empty field (`Backspace`, `Delete`) means **as the map says**, the default: the numbers from the map maker's **Map** tab, or no limit. Without a limit it is as in the game itself: a shot reaches every enemy on the map, and enemies near each other share everything they know. `0` means not at all. **Reset to default** empties all four. It counts at once, on every map, and is remembered. With friends, the host's setting counts. |

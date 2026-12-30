@@ -149,6 +149,15 @@ export function angles(quaternion) {            // the reverse, in degrees
   return { yaw: n(Math.atan2(X[1], X[0])), pitch: n(Math.asin(Math.max(-1, Math.min(1, X[2])))), roll: n(Math.atan2(-Y[2], Z[2])) };
 }
 
+// Where players start: a rectangle on the floor with its letter. The whole rectangle can be clicked.
+export function entrance(it) {
+  const g = new THREE.Group(), E = entrance.parts ??= { plane: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), edge: new THREE.EdgesGeometry(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), fill: new THREE.MeshBasicMaterial({ color: 0x57c46a, transparent: true, opacity: .2, side: THREE.DoubleSide, depthWrite: false }), line: new THREE.LineBasicMaterial({ color: 0x7ee08f }), letters: {} };
+  const plane = new THREE.Mesh(E.plane, E.fill), edge = new THREE.LineSegments(E.edge, E.line); for (const o of [plane, edge]) { o.scale.set(it.w, 1, it.d); o.position.y = 4; g.add(o); }
+  if (!it.tag) return g;
+  E.letters[it.tag] ??= (() => { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 128; x.font = '700 104px "Segoe UI",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#c9f7d0'; x.fillText(it.tag, 64, 70); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }); })();
+  const s = Math.min(160, it.w * .8, it.d * .8), l = new THREE.Mesh(E.plane, E.letters[it.tag]); l.scale.set(s, 1, s); l.position.y = 5; l.renderOrder = 1; l.raycast = () => {}; g.add(l); return g;
+}
+
 // The mark of the editor's own flags: a pole with a cloth, and its name above. Only for the editor, never in the game.
 const names = new Map();
 export function flag(name) {

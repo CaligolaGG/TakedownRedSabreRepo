@@ -11,6 +11,7 @@ try {
     "$($c.light) $($c.medium) $($c.heavy)" | Set-Content "$root\mapmaker\built\$Name.txt" -Encoding ascii
     $g = (Get-Content "$root\work\$map.json" -Raw -Encoding utf8 | ConvertFrom-Json).game; if (-not $g) { $g = 'TDTangoHuntGame' }
     $g | Set-Content "$root\mapmaker\built\$Name.game" -Encoding ascii      # the game mode and its options
-    Set-Content "$root\mapmaker\built\$Name.menu" 1 -Encoding ascii      # this map contains the in-game map menu
+    $e = (Get-Content "$root\work\$map.json" -Raw -Encoding utf8 | ConvertFrom-Json).entrances; if (-not $e) { $e = 1 }
+    Set-Content "$root\mapmaker\built\$Name.menu" $e -Encoding ascii      # this map contains the in-game map menu; the number: how many entrances the players can choose from
     "READY: $Name"
 } catch { "FAILED: $_"; exit 1 }

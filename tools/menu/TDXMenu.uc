@@ -5,7 +5,8 @@
  * talks over the network itself: players send their choice with the engine's own "mutate" message, and the host's answer travels in a text
  * field of the game that our maps don't use, TDGameReplicationInfo.sMapVariant.
  *
- * A map in the list:  id;modes;title;light,medium,heavy     The id of the game's own maps is * and the file name. The last part is only for old maps.
+ * A map in the list:  id;modes;title;light,medium,heavy;entrances     The id of the game's own maps is * and the file name. The numbers of enemies are only for old maps.
+ *                      entrances 2: the players can choose where to start. The game's own maps don't say it, see Entrances.
  * A choice:           id;mode;enemies;minutes;friends       enemies 0 normal, 1 few, 2 many      minutes 0: as the map says      friends 1: others can join
  */
 class TDXMenu extends Info
@@ -544,6 +545,45 @@ simulated static function bool IsVersus(string M)
 	return M == "D" || M == "L" || M == "A";
 }
 
+/** Two entrances to choose from? Checked in the files of the game: all its maps have them where a team attacks. */
+simulated function bool Entrances(string Entry, string Mode)
+{
+	if (Mode == "D" || Mode == "L") return false;
+	return Left(Entry, 1) == "*" || int(Part(Entry, 4)) > 1;
+}
+
+/**
+ * Where a player starts: a free spot of the entrance they chose, otherwise any free spot for players. The game itself takes the spots of the other
+ * entrance and those of the enemies for equally good when the chosen entrance is full. None: let the game decide.
+ */
+function NavigationPoint StartFor(Controller C)
+{
+	local TDPlayerStart S, Other;
+	local name Tag;
+
+	if (TDSinglePlayerGame(WorldInfo.Game) == none) return none;
+	if (TDPlayerController(C) != none) Tag = TDPlayerController(C).CurrentInsertionPoint;
+	else if (TakedownAI_Cover_PlayerTeam(C) != none) Tag = TakedownAI_Cover_PlayerTeam(C).CurrentInsertionPoint;
+	else return none;
+	foreach WorldInfo.AllNavigationPoints(class'TDPlayerStart', S)
+	{
+		if (!S.bEnabled || (S.InsertionTag != 'InsertionA' && S.InsertionTag != 'InsertionB') || !IsFree(S)) continue;
+		if (S.InsertionTag == Tag) return S;
+		if (Other == none) Other = S;
+	}
+	return Other;
+}
+
+function bool IsFree(PlayerStart S)
+{
+	local Controller C;
+
+	foreach WorldInfo.AllControllers(class'Controller', C)
+		if (C.Pawn != none && Abs(S.Location.Z - C.Pawn.Location.Z) < S.CylinderComponent.CollisionHeight + C.Pawn.CylinderComponent.CollisionHeight
+			&& VSize2D(S.Location - C.Pawn.Location) < S.CylinderComponent.CollisionRadius + C.Pawn.CylinderComponent.CollisionRadius) return false;
+	return true;
+}
+
 simulated static function string FoesName(int N)
 {
 	if (N == 1) return "Few";
@@ -691,7 +731,7 @@ function Publish()
 	G = TDGameReplicationInfo(WorldInfo.GRI);
 	if (G == none || WorldInfo.NetMode == NM_Standalone) return;
 	S = Current $ (Todo == "" ? "" : ";" $ Todo) $ "|" $ Next $ "|" $ Repl(Notice, "|", "/") $ "|" $ Count $ "|" $ First;
-	for (i = First; i < Min(Count, First + PAGE); i++) S = S $ "|" $ Part(List[i], 0) $ ";" $ Part(List[i], 1) $ ";" $ Part(List[i], 2);
+	for (i = First; i < Min(Count, First + PAGE); i++) S = S $ "|" $ Part(List[i], 0) $ ";" $ Part(List[i], 1) $ ";" $ Part(List[i], 2) $ (int(Part(List[i], 4)) > 1 ? ";;2" : "");
 	if (G.sMapVariant != S) { G.sMapVariant = S; G.bForceNetUpdate = true; }
 }
 

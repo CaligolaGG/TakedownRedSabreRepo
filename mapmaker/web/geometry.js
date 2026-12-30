@@ -324,6 +324,25 @@ const inside = (b, x, y, m = 0) => { const [lx, ly] = rot(x - b.c[0], y - b.c[1]
 export const areaOf = e => e.area ? { x: e.x + e.area.x, y: e.y + e.area.y, w: e.area.w, d: e.area.d } : null;
 export const inArea = (e, q) => { const a = areaOf(e); return !a || Math.abs(q.x - a.x) <= a.w / 2 && Math.abs(q.y - a.y) <= a.d / 2; };
 export const areas = items => items.filter(i => i.type === 'enemy').map((e, n) => ({ n, ...areaOf(e) })).filter(a => a.w);
+// Where the players start: up to two rectangles on a floor, {type: 'entrance', tag: 'A' or 'B', x, y, z, yaw, w, d}. As soon as there is one, player spawns belong
+// inside. In the game everybody chooses between A and B (F2). Without any, spawns can be anywhere and they all count as one entrance.
+export const TAGS = ['A', 'B'];
+export const entrances = items => items.filter(i => i.type === 'entrance').sort((a, b) => a.tag < b.tag ? -1 : 1);
+export const inEntrance = (e, q) => { const [x, y] = rot(q.x - e.x, q.y - e.y, -(e.yaw || 0)); return Math.abs(x) <= e.w / 2 + .01 && Math.abs(y) <= e.d / 2 + .01 && q.z > e.z - 60 && q.z < e.z + 200; };
+export const entranceOf = (items, q) => entrances(items).find(e => inEntrance(e, q)) || null;
+// The free place nearest to q inside one of the entrances, a body's width from the edge and from other spawns. Null if they are full.
+export function intoEntrance(items, q) {
+  const others = items.filter(i => i.type === 'player' && i.id !== q.id); let best = null;
+  for (const e of entrances(items)) {
+    const [lx, ly] = rot(q.x - e.x, q.y - e.y, -(e.yaw || 0)), hx = Math.max(0, e.w / 2 - 34), hy = Math.max(0, e.d / 2 - 34), cx = Math.min(hx, Math.max(-hx, lx)), cy = Math.min(hy, Math.max(-hy, ly)), try1 = (x, y) => {
+      const [u, v] = rot(x, y, e.yaw || 0), p = { x: Math.round((e.x + u) * 100) / 100, y: Math.round((e.y + v) * 100) / 100, z: Math.abs(q.z - e.z) < 200 && q.z > e.z - 60 ? q.z : e.z }, far = Math.hypot(p.x - q.x, p.y - q.y) + Math.abs(p.z - q.z);
+      if ((!best || far < best.far) && !others.some(o => Math.abs(o.z - p.z) < 180 && Math.hypot(o.x - p.x, o.y - p.y) < 70)) best = { ...p, far }; };
+    try1(cx, cy); for (let x = -hx; x <= hx; x += 16) for (let y = -hy; y <= hy; y += 16) try1(x, y);
+  }
+  return best && { x: best.x, y: best.y, z: best.z };
+}
+// Which entrance each player spawn belongs to, for the exporter: only if there really are two to choose from.
+export const startTags = items => { const t = new Map(items.filter(i => i.type === 'player').map(p => [p.id, entranceOf(items, p)?.tag])), used = new Set([...t.values()].filter(Boolean)); return used.size > 1 ? t : new Map(); };
 // What enemies notice on this map, in units: map.notice = {see, shots, steps, calls}. Nothing: no limit, as in the game itself. The menu in the game (F2) can overrule it.
 export const NOTICE = { see: 'They see', shots: 'They hear shots', steps: 'Footsteps', calls: 'Call comrades' };
 
@@ -384,7 +403,15 @@ export function problems(map, sizeOf = () => null, ground = () => null) {
   const say = (text, id, stop = true) => out.push({ text, id, stop });
   if (!players.length) say('Add at least one player spawn.');
   if (!enemies.length) say('Add at least one enemy spawn.');
-  if (players.length && players.length < 4) say(`Only ${players.length} player spawn${players.length > 1 ? 's' : ''}: a 4-player team needs 4.`, null, false);
+  const ways = entrances(items);
+  if (!ways.length && players.length && players.length < 4) say(`Only ${players.length} player spawn${players.length > 1 ? 's' : ''}: a 4-player team needs 4.`, null, false);
+  for (const e of ways) {
+    const n = players.filter(p => entranceOf(items, p) === e).length;
+    if (!n) say(`Entrance ${e.tag} has no player spawn, so nobody can start there.`, e.id, false);
+    else if (n < 4) say(`Entrance ${e.tag} has only ${n} player spawn${n > 1 ? 's' : ''}: a 4-player team needs 4.`, e.id, false);
+  }
+  if (ways.length) for (const p of players) if (!entranceOf(items, p)) say('A player spawn is outside the entrances. Move it into one, or delete it.', p.id);
+  if (players.some(p => ways.filter(e => inEntrance(e, p)).length > 1)) say('The two entrances overlap. Spawns in both count for entrance A.', ways[1].id, false);
   const doors = items.filter(i => i.type === 'door');
   const hinged = doors.filter(d => !slides(d));
   if (hinged.length > LIMITS.doors) say(`${hinged.length} hinged doors: the game version supports ${LIMITS.doors}. Sliding doors don't count.`);
@@ -444,6 +471,6 @@ export function problems(map, sizeOf = () => null, ground = () => null) {
 
 // Everything the exporter needs, already worked out.
 export function compile(map) {
-  const k = SKIES[map.sky], pieces = solids(map.items), columns = upright(pieces);       // columns: only sent when a block is tilted
-  return { ...map, items: map.items.map(i => i.type === 'door' && !slides(i) ? { ...i, drop: doorDrop(map, i) } : i), mission: mission(map), game: gameUrl(map), sky: k ? { key: map.sky, dome: k.dome, material: k.material, light: k.sun.slice(0, 2), sun: map.sun === false ? null : k.sun } : null, doorTypes: Object.fromEntries(Object.entries(DOORS).filter(([, d]) => !d.slide)), slideDoors: slideDoors(map.items), areas: areas(map.items), routes: routes(map.items), climbs: climbs(map.items).map(({ x, y, z, w, d, h, yaw, n, prop }) => ({ x, y, z, w, d, h, yaw: yaw || 0, n: stairSteps({ h, n }), prop: !!prop, ramp: !!ramp({ w, h, n }) })), breaks: map.items.filter(i => i.type === 'prop').map((it, n) => breakable(it) ? { n, kit: BREAKS[it.model] || null, damage: toughness(it) } : null).filter(Boolean), breakKits: BREAKS, weapons: map.items.filter(i => i.type === 'enemy').map((e, n) => ({ n, loadout: WEAPONS[e.weapon] && loadout(e.weapon) })).filter(w => w.loadout), solids: pieces, ...(columns === pieces ? {} : { columns }), lights: lights(map.items) };
+  const starts = startTags(map.items), k = SKIES[map.sky], pieces = solids(map.items), columns = upright(pieces);       // columns: only sent when a block is tilted
+  return { ...map, items: map.items.map(i => i.type === 'door' && !slides(i) ? { ...i, drop: doorDrop(map, i) } : starts.get(i.id) ? { ...i, entrance: starts.get(i.id) } : i), entrances: starts.size ? 2 : 1, mission: mission(map), game: gameUrl(map), sky: k ? { key: map.sky, dome: k.dome, material: k.material, light: k.sun.slice(0, 2), sun: map.sun === false ? null : k.sun } : null, doorTypes: Object.fromEntries(Object.entries(DOORS).filter(([, d]) => !d.slide)), slideDoors: slideDoors(map.items), areas: areas(map.items), routes: routes(map.items), climbs: climbs(map.items).map(({ x, y, z, w, d, h, yaw, n, prop }) => ({ x, y, z, w, d, h, yaw: yaw || 0, n: stairSteps({ h, n }), prop: !!prop, ramp: !!ramp({ w, h, n }) })), breaks: map.items.filter(i => i.type === 'prop').map((it, n) => breakable(it) ? { n, kit: BREAKS[it.model] || null, damage: toughness(it) } : null).filter(Boolean), breakKits: BREAKS, weapons: map.items.filter(i => i.type === 'enemy').map((e, n) => ({ n, loadout: WEAPONS[e.weapon] && loadout(e.weapon) })).filter(w => w.loadout), solids: pieces, ...(columns === pieces ? {} : { columns }), lights: lights(map.items) };
 }

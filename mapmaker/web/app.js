@@ -26,7 +26,7 @@ const sel = () => item(selected);
 let extra = new Set();                        // other selected things besides `selected`
 const picks = () => [sel(), ...[...extra].map(item)].filter(Boolean);
 const isPicked = id => id === selected || extra.has(id);
-const BIG = ['room', 'floor', 'ceil'], lift = it => it.type === 'ceil' ? it.h : 0;       // lift: a ceiling belongs to the floor below it but is seen and grabbed up there
+const BIG = ['room', 'floor', 'ceil', 'entrance'], lift = it => it.type === 'ceil' ? it.h : 0;       // lift: a ceiling belongs to the floor below it but is seen and grabbed up there
 // What stands in a room: everything whose middle is inside it, and the doors and openings in its walls.
 function contents(room) {
   return map.items.filter(i => {
@@ -35,9 +35,10 @@ function contents(room) {
     return Math.abs(x) <= room.w / 2 + m && Math.abs(y) <= room.d / 2 + m;
   });
 }
-// The selection, plus what its rooms take along.
-function together() {
-  const list = picks(), ids = new Set(list.map(i => i.id));
+// The selection, plus what its rooms take along, and the player spawns in its entrances (`spawns`: when they are moved, not when they are deleted or copied).
+function together(spawns = true) {
+  const list = picks(), ids = new Set(list.map(i => i.id)), all = map.items;
+  if (spawns) for (const e of picks()) if (e.type === 'entrance') for (const c of all) if (c.type === 'player' && !ids.has(c.id) && G.entranceOf(all, c) === e) { ids.add(c.id); list.push(c); }
   if (ui.carry) for (const it of picks()) if (it.type === 'room') for (const c of contents(it)) if (!ids.has(c.id)) { ids.add(c.id); list.push(c); }
   return list;
 }
@@ -76,11 +77,14 @@ const KINDS = {
   light: { label: 'Light', help: 'Rooms already come with their own', make: () => ({ type: 'light', dz: 260, radius: 700, bright: .4, color: '#fff4e5' }) },
   flag: { label: 'Editor flag', help: 'Marks a place for you. Not in the game', make: () => ({ type: 'flag', name: flagName(), note: '' }) },
   player: { label: 'Player spawn', help: 'Up to 6 players. The arrow shows where they look', make: () => ({ type: 'player', yaw: 0 }) },
+  entrance: { label: 'Entrance', help: 'Drag a rectangle. Up to two, A and B', draw: 'rect', make: () => ({ type: 'entrance', tag: freeTag() || 'B', yaw: 0, w: 384, d: 256 }) },
   point: { label: 'Route point' },            // of: the enemy that walks there; the order in the map's list is the order of walking
   enemy: { label: 'Enemy spawn', help: 'One enemy each. Can walk a route you draw', make: () => ({ type: 'enemy', yaw: 180, ...(ui.weapon ? { weapon: ui.weapon } : {}) }) },
 };
 for (const [k, g] of Object.entries(G.GOALS)) KINDS['goal:' + k] = { label: g.name, help: GOAL_HELP[k], make: () => ({ type: 'goal', kind: k, yaw: k === 'Extract' ? 0 : 90, ...(k === 'Extract' ? { r: 200 } : {}) }) };
+const freeTag = () => G.TAGS.find(t => !map.items.some(i => i.type === 'entrance' && i.tag === t));
 const ICONS = {
+  entrance: 'M3 5h18v14H3zM12 8l-3.500 8M12 8l3.500 8M10 13.500h4',
   'goal:Bomb': 'M4 9h16v10H4zM8 9V6h8v3M7 13h5M15 13v3M18 13v3', 'goal:Server': 'M6 2h12v20H6zM6 8h12M6 14h12M9 5h3M9 11h3M9 17h3', 'goal:Disk': 'M4 7h16v11H4zM4 14h16M16 16h1M9 3l2 4M15 3l-2 4', 'goal:Panel': 'M5 3h14v18H5zM8 6h8v5H8zM8 15h2M12 15h2M8 18h2M12 18h2',
   'goal:Satellite': 'M4 4c0 9 7 16 16 16zM12 12l5-5M17 3a4 4 0 0 1 4 4', 'goal:Case': 'M3 8h18v12H3zM9 8V5h6v3M3 13h18', 'goal:Papers': 'M3 6h7l2 2h9v11H3zM7 12h10M7 15h7', 'goal:Hostage': 'M12 3a3 3 0 1 1 0 6 3 3 0 0 1 0-6M6 21c0-10 12-10 12 0M8 16h8', 'goal:Extract': 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18M12 7v9M8 12l4 4 4-4',
   eye: 'M2 12c5-8 15-8 20 0-5 8-15 8-20 0M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6', eyeOff: 'M2 12c5-8 15-8 20 0-5 8-15 8-20 0M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6M4 20L20 4',
@@ -99,7 +103,7 @@ function areaFields(l) {
     ...(one?.area ? [size('Width', 'w'), size('Depth', 'd')] : []),
     h('div', { className: 'row' }, h('button', { textContent: n ? 'Draw it again' : 'Draw an area', onclick: () => drawArea(l) }), ...(n ? [h('button', { textContent: 'Remove area', onclick: () => edit(() => { for (const e of l) delete e.area; }) })] : []))];
 }
-const titleOf = it => it.type === 'prop' ? lib.models.get(it.model)?.name || 'Missing object' : it.type === 'goal' ? G.GOALS[it.kind]?.name || 'Objective' : it.type === 'flag' ? it.name : KINDS[it.type].label;
+const titleOf = it => it.type === 'entrance' ? 'Entrance ' + it.tag : it.type === 'prop' ? lib.models.get(it.model)?.name || 'Missing object' : it.type === 'goal' ? G.GOALS[it.kind]?.name || 'Objective' : it.type === 'flag' ? it.name : KINDS[it.type].label;
 
 const setLevelBox = () => { ui.level = 0; $('level').value = 1; };
 function setMap(m) {
@@ -109,8 +113,22 @@ function setMap(m) {
 function setDirty(v) { dirty = v; $('saved').textContent = v ? 'Not saved' : 'Saved'; if (map) store.set('draft', v ? map : null); }
 let before = null;
 const begin = () => { before ??= JSON.stringify(map.items); };
+// After every change: at most two entrances, called A and B, and player spawns that were placed or moved stay inside them. One that is only left behind,
+// because its entrance was moved away or drawn elsewhere, stays where it is and shows up in the checks.
+function settle(was) {
+  let l = map.items.filter(i => i.type === 'entrance'); if (!l.length) return;
+  if (l.length > G.TAGS.length) { const drop = new Set(l.slice(G.TAGS.length)); map.items = map.items.filter(i => !drop.has(i)); if (drop.has(sel()) || !sel()) selected = null; for (const i of drop) extra.delete(i.id); l = l.slice(0, G.TAGS.length); toast('A map has at most two entrances.'); }
+  if (l.length > 1 && l[0].tag === l[1].tag) l[1].tag = G.TAGS.find(t => t !== l[0].tag);
+  const old = new Map(was.map(i => [i.id, i])); let moved = 0, full = 0;
+  for (const p of map.items.filter(i => i.type === 'player' && !G.entranceOf(map.items, i))) {
+    const o = old.get(p.id); if (o && o.x === p.x && o.y === p.y && o.z === p.z) continue;
+    const at = G.intoEntrance(map.items, p); if (at) { Object.assign(p, at); moved++; } else full++;
+  }
+  if (moved || full) toast(full ? 'There is no room left in the entrances for this player spawn.' : 'Player spawns stay inside the entrances.');
+}
 function commit() {
   if (before === null) return;
+  settle(JSON.parse(before));
   const now = JSON.stringify(map.items);
   if (now !== before) { past.push(before); if (past.length > 100) past.shift(); future.length = 0; setDirty(true); }
   before = null; rebuild(); renderPanel(); buttons(); if (ui.tab === 'map') renderMenu();
@@ -190,6 +208,8 @@ function rebuild() {
         const r = G.route(map.items, it, boxes), l = r.stops; if (r.loop) l.push(l[0]);
         const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(l.map(q => V(q.x, q.y, q.z + 12))), routeM); line.computeLineDistances(); line.renderOrder = 5; line.userData = { id: it.id }; routeLines.add(line);
       }
+    } else if (it.type === 'entrance') {
+      const o = S.entrance(it); o.position.copy(V(it.x, it.y, it.z)); o.rotation.y = -(it.yaw || 0) * Math.PI / 180; g.add(o);
     } else if (it.type === 'flag') {
       const o = S.flag(it.name); o.position.copy(V(it.x, it.y, it.z)); g.add(o);
     } else if (it.type === 'goal') {
@@ -311,7 +331,7 @@ function mark() {
   } else if (!dragging) gizmo.detach();
   draw();
 }
-const resizable = it => ['room', 'wall', 'floor', 'ceil', 'block', 'stairs', 'opening', 'prop'].includes(it.type), thin = it => it.type === 'floor' || it.type === 'ceil';      // thin: always as thick as a floor
+const resizable = it => ['room', 'wall', 'floor', 'ceil', 'block', 'stairs', 'opening', 'prop', 'entrance'].includes(it.type), thin = it => ['floor', 'ceil', 'entrance'].includes(it.type);      // thin: always as thick as a floor
 const snapV = v => Math.round(v / ui.snap) * ui.snap, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 const shift = (list, dx, dy, dz = 0) => { dx = snapV(dx); dy = snapV(dy); dz = Math.round(dz / 8) * 8; for (const i of list) { i.x = tidy(i.x + dx); i.y = tidy(i.y + dy); i.z += dz; } };
@@ -439,7 +459,7 @@ function surface(leave, by = ray, all = false) {                 // all: also do
 }
 // Where a new thing goes, after aim(). In 3D that is what the mouse points at: on top of it, or on the floor in front of it. The top view keeps to the chosen storey
 // and the objects that work as a floor. People and stairs don't go on furniture. -> {x, y, z, hit}
-const NOT_ON_THINGS = ['player', 'enemy', 'point', 'stairs', 'room', 'ceil', 'wall', 'opening', 'door'], downward = new THREE.Raycaster();
+const NOT_ON_THINGS = ['entrance', 'player', 'enemy', 'point', 'stairs', 'room', 'ceil', 'wall', 'opening', 'door'], downward = new THREE.Raycaster();
 function spot(type) {
   if (type === 'ceil' && ui.view !== '2d') {     // pointing at a wall means its upper edge
     const w = surface(i => i.type === 'prop' || i.type === 'ceil'); if (w?.role === 'wall') { const { z, h } = w.it, top = w.n.y > .6, g = top ? { x: w.p.x, y: w.p.z } : ground(z + h) || { x: w.p.x, y: w.p.z }; return { ...g, z, h, hit: w }; }
@@ -468,6 +488,8 @@ function candidate(e) {
   it.z = (p.hang ?? restZ(p, it)) + (it.dz || 0); delete it.dz; if ('yaw' in it) it.yaw = (it.yaw + placeYaw) % 360;
   if ((it.type === 'door' || it.type === 'opening') && inWall(it, p)) roomy(it);
   else if (it.type === 'door' || it.type === 'opening') { const w = wallSpot(p.x, p.y, it.z); if (w) roomy(Object.assign(it, w)); else if (it.type === 'door' && !map.stock) return null; }
+  if (it.type === 'player' && G.entrances(map.items).length && !G.entranceOf(map.items, it)) { tool.off = true; hint('Player spawns go inside an entrance: point at a green rectangle.'); return null; }
+  if (tool.off) { tool.off = false; hint(); }
   return it;
 }
 function groupAt(e) {                         // where the copied group would land
@@ -519,7 +541,7 @@ canvas.addEventListener('pointerdown', e => {
   if (tool) {
     if (tool.group) { const l = groupAt(e); if (l) edit(() => addCopies(l)); }
     else if (tool.draw) { const p = spot(tool.key); if (p) dragging = { kind: 'draw', z: p.z, h: p.h, a: { x: snapV(p.x), y: snapV(p.y) } }; }
-    else { const it = candidate(e); if (it) { edit(() => { it.id = nextId++; map.items.push(it); }); selected = null; mark(); } else hint('A door needs a wall: point at one.'); }
+    else { const it = candidate(e); if (it) { edit(() => { it.id = nextId++; map.items.push(it); }); selected = null; mark(); } else if (tool.key === 'door') hint('A door needs a wall: point at one.'); }
     canvas.setPointerCapture(e.pointerId); return;
   }
   const id = pick()?.id ?? null, add = e.shiftKey || e.ctrlKey || e.metaKey, flat = ui.view === '2d', big = !id || BIG.includes(item(id).type), had = isPicked(id);
@@ -569,7 +591,7 @@ canvas.addEventListener('pointerup', () => {
   }
   if (d.kind === 'move' && !d.moved && extra.size) select(d.id);       // a plain click on one of several selects just that one
   if (d.kind === 'draw' && tool?.done) { showGhost(null); if (d.it) { const all = tool.all; edit(() => tool.done(d.it)); setTool(null); choose(all); } }
-  else if (d.kind === 'draw') { showGhost(null); if (d.it) edit(() => { d.it.id = nextId++; map.items.push(d.it); }); hint(); } else commit();
+  else if (d.kind === 'draw') { showGhost(null); if (d.it) edit(() => { d.it.id = nextId++; map.items.push(d.it); }); if (d.it?.type === 'entrance' && !freeTag()) { setTool(null); select(d.it.id); } hint(); } else commit();
   mark();
 });
 function inside(a, b) {                       // visible things in a rectangle; rooms and floors only when completely inside
@@ -628,13 +650,13 @@ function flyBy(dt) {
 }
 const turnBy = a => edit(() => turn(together(), a, pivot()));
 function remove() {
-  const l = together(), ids = new Set(l.map(i => i.id)); if (!l.length) return; const along = l.length - picks().length;
+  const l = together(false), ids = new Set(l.map(i => i.id)); if (!l.length) return; const along = l.length - picks().length;
   edit(() => { map.items = map.items.filter(i => !ids.has(i.id) && !(i.type === 'point' && ids.has(i.of))); selected = null; extra.clear(); });
   if (along) toast(`Deleted, with ${along} thing${along > 1 ? 's' : ''} inside. Ctrl+Z brings everything back.`);
 }
 // What a copy contains. Player spawns that merely stand in a copied room stay out: a map needs only one set.
 // Route points go with their enemy, wherever they are, and never without it.
-const copyable = () => { const l = together().filter(i => i.type !== 'point' && (i.type !== 'player' || isPicked(i.id))); return [...l, ...l.filter(i => i.type === 'enemy').flatMap(route)]; };
+const copyable = () => { const l = together(false).filter(i => i.type !== 'point' && (!['player', 'entrance'].includes(i.type) || isPicked(i.id))); return [...l, ...l.filter(i => i.type === 'enemy').flatMap(route)]; };
 const noCopy = () => toast('Route points are copied together with their enemy.');
 function duplicate() {
   if (!sel()) return; const l = copyable(), it = l[0]; if (!it) return noCopy();
@@ -691,15 +713,15 @@ function setAround(o, quiet) {
 // ---------- left menu ----------
 const spread = m => { const [a, b, c] = S.dims(m); return `${Math.round(a)} × ${Math.round(b)} × ${Math.round(c)}`; };
 function toolButton(k) {
-  const d = KINDS[k]; return h('button', { className: 'item' + (ui.tool === k ? ' on' : ''), 'data-key': k, onclick: () => setTool(ui.tool === k ? null : { key: k, make: d.make, draw: d.draw }) },
-    icon(k, k === 'player' ? '#6aa8ee' : k === 'enemy' ? '#ea7466' : undefined), h('span', {}, d.label, h('small', { textContent: d.help })));
+  const d = KINDS[k]; return h('button', { className: 'item' + (ui.tool === k ? ' on' : ''), 'data-key': k, onclick: () => { if (k === 'entrance' && !freeTag()) return toast('This map already has two entrances. Select one to move or resize it.'); setTool(ui.tool === k ? null : { key: k, make: d.make, draw: d.draw }); } },
+    icon(k, k === 'entrance' ? '#7ee08f' : k === 'player' ? '#6aa8ee' : k === 'enemy' ? '#ea7466' : undefined), h('span', {}, d.label, h('small', { textContent: d.help })));
 }
 const field = (label, input) => h('label', { className: 'f' }, h('span', { textContent: label, className: 'dim' }), input);
 function renderMenu() {
   document.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === ui.tab));
   const m = $('menu'), at = m.dataset.tab === ui.tab ? m.scrollTop : 0; m.replaceChildren(); m.dataset.tab = ui.tab;
   if (ui.tab === 'build') m.append(...['room', 'wall', 'floor', 'ceil', 'door', 'opening', 'stairs', 'block', 'light', 'flag'].map(toolButton), h('p', { className: 'dim', textContent: 'Real stairs, railings, walls and windows from the game are under Objects.' }));
-  if (ui.tab === 'spawns') m.append(toolButton('player'), toolButton('enemy'), h('p', { className: 'dim', textContent: 'Keep enemies at least one room away from the players, or they shoot at once.' }));
+  if (ui.tab === 'spawns') m.append(toolButton('entrance'), toolButton('player'), toolButton('enemy'), h('p', { className: 'dim', textContent: 'Entrances are where the players start. With two, everybody chooses A or B in the game (F2). Once there is one, player spawns only go inside. Without any, they go anywhere.' }), h('p', { className: 'dim', textContent: 'Keep enemies at least one room away from the players, or they shoot at once.' }));
   if (ui.tab === 'goals') renderGoals(m);
   if (ui.tab === 'map') renderMapTab(m);
   if (ui.tab === 'objects') {
@@ -889,7 +911,7 @@ function renderPanel() {
   if (extra.size) {
     const l = picks(), kinds = {}; for (const i of l) { const t = i.type === 'prop' ? 'Objects' : i.type === 'goal' ? 'Objectives' : KINDS[i.type].label; kinds[t] = (kinds[t] || 0) + 1; }
     const along = together().length - l.length;
-    p.append(h('h3', { textContent: `${l.length} things selected` }), h('p', { className: 'dim', textContent: Object.entries(kinds).map(([k, n]) => `${k}: ${n}`).join(', ') + (along ? `. With ${along} more inside the rooms.` : '.') }),
+    p.append(h('h3', { textContent: `${l.length} things selected` }), h('p', { className: 'dim', textContent: Object.entries(kinds).map(([k, n]) => `${k}: ${n}`).join(', ') + (along ? `. With ${along} more inside.` : '.') }),
       h('p', { className: 'dim', textContent: 'Drag any of them to move all. Shift-click takes one out.' }), ...(l.some(i => i.type === 'room') ? [carry()] : []),
       h('div', { className: 'row' }, h('button', { textContent: 'Turn 90°', title: 'R', onclick: () => turnBy(90) })), acts(), ...sizeFields(l));
     const doors = l.filter(i => i.type === 'door'); if (doors.length) p.append(h('h4', { textContent: `Look of the ${doors.length > 1 ? doors.length + ' doors' : 'door'}` }), doorPicker(null, k => setDoors(doors, k)));
@@ -932,6 +954,9 @@ function renderPanel() {
   if (it.type === 'point' && item(it.of)) { const l = route(item(it.of)); p.append(h('p', { className: 'dim', textContent: `Point ${l.indexOf(it) + 1} of ${l.length} on this enemy's route. Drag it, or delete it.` }), h('div', { className: 'row' }, h('button', { textContent: 'Select the enemy', onclick: () => select(it.of) }))); }
   if (it.type === 'flag') p.append(h('h4', { textContent: 'Flag' }), field('Name', h('input', { value: it.name, maxLength: 40, onchange: e => { const v = e.target.value.trim(); v ? edit(() => { it.name = v; }) : renderPanel(); } })), h('h4', { textContent: 'Description' }), h('textarea', { value: it.note || '', placeholder: 'Notes for yourself', 'aria-label': 'Description', onchange: e => edit(() => { it.note = e.target.value; }) }),
     h('p', { className: 'dim', textContent: 'Only for the editor: it is not in the game. The Flags list at the top jumps to it.' }));
+  if (it.type === 'entrance') { const n = map.items.filter(i => i.type === 'player' && G.entranceOf(map.items, i) === it).length, two = G.entrances(map.items).length > 1;
+    p.append(h('p', { className: 'dim', textContent: `${n} player spawn${n === 1 ? '' : 's'} inside, moved and turned together with it. ${two ? 'In the game, everybody chooses A or B in the F2 menu.' : 'The only entrance: all players start here. Draw a second one to have a choice.'}` }),
+      ...(two ? [h('div', { className: 'row' }, h('button', { textContent: `Make it ${it.tag === 'A' ? 'B' : 'A'}`, title: 'Swaps the letters of the two entrances', onclick: () => edit(() => { for (const e of G.entrances(map.items)) e.tag = e.tag === 'A' ? 'B' : 'A'; }) }))] : [])); }
   if (it.type === 'opening') p.append(h('p', { className: 'dim', textContent: 'For a window, raise its height position and make it less tall. For a hole in the floor, place it below the floor and make it wide.' }));
   if (it.type === 'stairs') { p.append(check('Cut above', 'cut'), check('Open underneath', 'open')); const n = G.stairSteps(it); if (it.w / n < it.h / n) p.append(h('p', { className: 'dim', textContent: 'Very steep. Make it longer.' })); }
   if (it.type === 'room') { const n = contents(it).length; p.append(h('h4', { textContent: 'Contents' }), carry(), h('p', { className: 'dim', textContent: !n ? 'Nothing in this room yet.' : ui.carry ? `${n} thing${n > 1 ? 's' : ''} inside: moved, turned, copied and deleted together with the room.` : `${n} thing${n > 1 ? 's' : ''} inside will stay where ${n > 1 ? 'they are' : 'it is'}.` }), h('h4', { textContent: 'Room' })); }

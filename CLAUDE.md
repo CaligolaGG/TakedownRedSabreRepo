@@ -146,6 +146,14 @@ Facts behind it:
 - Tests: `ai-test.ps1` and `coop-test.ps1` know `key F2`, `key Enter`..., `ai-test.ps1` also `click x y` and `move x y`. Steps: `steps-play.txt`, `steps-play2.txt` (stock map, back to the main menu), `steps-join.txt` (nobody there), `steps-mouse.txt`, `coop-play.txt` (hosting, joining, changing the map), `coop-versus.txt`, `coop-versus2.txt` (against each other), `all-stock.ps1` (every stock map), `play-check.ps1` (the real `play.bat`; `-Bat` for a friend's folder). Start in the main menu with `-Url "TakedownEntry?Mutator=TDXMenu.TDXMutator" -Load 23`. `python work\ai\pics.py <name>` puts the pictures side by side. Sound: `work\ai\sound-test.ps1` records only the game (never the whole PC: the user may be listening to something), `hear.py` shows it. The game is silent unless its window is in front, so the step `hold` keeps it there, but only when nobody is using the PC. The scripts put the player's settings back afterwards.
 - `work\ai\wait-free.sh` waits until nobody uses editor, game or server; `menu-round.sh <map>...` packs maps again.
 
+### Entrances (2026-12-30, tested on the hidden server, not yet with a two-entrance map of ours in the game)
+
+- The game: `TDPlayerStart.InsertionTag` is InsertionA or InsertionB. Each player's choice is in their profile (setting 116, 0 or 1) and goes to the host with `ServerSetInsertionPoint` whenever they start (`ClientResolveLoadout`). `TDXMenuUI.SetEntrance` writes that same setting, so the game's own menu agrees. Never call `ServerSetInsertionPoint` in a match: it brings dead players back.
+- When the chosen entrance is full, the game rates the other entrance and the enemies' spots the same. So `TDXMutator.FindPlayerStart` > `TDXMenu.StartFor` picks: a free spot of the entrance, then any free player spot. Only in co-op modes.
+- Editor: items `{type: 'entrance', tag, x, y, z, yaw, w, d}`, at most two. `geometry.js`: `entranceOf`, `intoEntrance`, `startTags`. `settle()` in `app.js` runs after every change and keeps placed or moved spawns inside. `together(false)` leaves out the spawns of an entrance (delete, copy).
+- `compile()` gives player spawns `entrance: 'A'|'B'` only if both entrances have spawns; all others get a start for A and one for B, as before. `built\<map>.menu` holds the number of entrances (1 or 2), `menu-list.ps1` adds `;;2` to the map's line. Stock maps count as having two, except in Team Deathmatch and Last Man Standing.
+- Tests: `node work/ai/entrances.mjs`, and on the hidden server `python work/ai/hidden/make.py`, then `entr.sh <map> <port>`.
+
 ### Our own models (`tools\models.py`, 2026-12-28)
 
 - 16 low-poly models drawn in code (`MODELS`): bed, nightstand, wardrobe, curtains, toilet, washbasin, shower, stove, washer, dryer, laundry cart, car, table setting, plates, glasses, hotel sign. Plain colors only, given as in `substitute.py` (`paint`, `chrome`, `glow`, glass), so nothing in them comes from the game.

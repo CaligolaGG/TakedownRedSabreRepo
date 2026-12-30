@@ -7,7 +7,7 @@ Make your own co-op maps for **Takedown: Red Sabre** (2013) in the browser, walk
 - Enemies with patrol routes, areas they don't leave, and the weapons you choose
 - Objectives: bombs, servers, hard drives, hostages, extraction and more, picked at random among the places you choose if you like
 - Glass, screens and other objects that can be shot to pieces
-- One menu inside the game (`F2`) for everything: map, mode, number of enemies, time limit, how far enemies see and hear, immortality for trying things out, alone or with friends. It also starts the game's own maps.
+- One menu inside the game (`F2`) for everything: map, mode, entrance, number of enemies, time limit, how far enemies see and hear, immortality for trying things out, alone or with friends. It also starts the game's own maps.
 - One button builds the finished map
 
 ## What you need
@@ -62,6 +62,7 @@ Everything else is chosen in the game. The menu opens by itself at the main menu
 | In the menu | |
 |---|---|
 | **Map**, **Mode**, **Enemies**, **Time limit** | What you play |
+| **Entrance** | Where you start, `A` or `B`, on maps with two entrances |
 | **Enemies notice** | How far enemies see, hear shots and hear footsteps, and how near comrades must be to be called, in units, with a reset to what the map says (set in the map maker, otherwise no limit) |
 | **Immortality** | Shots, grenades and falls do nothing to the players, for trying things out. Off again when the game is started anew |
 | **Friends can join** | `No`: alone. `Yes`: friends can join you, no server needed. The menu shows your address. |

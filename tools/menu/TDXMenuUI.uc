@@ -38,7 +38,7 @@ var float MX, MY, PX, PY, PW, PH, LH;     // mouse, panel, height of a line
 var vector2D Seen;
 var float Moved;                        // when the game last reported movement itself, see Axis
 
-const SHOWN = 15;
+const SHOWN = 16;
 
 /** A new map */
 function Attach(TDXMenu M, PlayerController NewPC, GameViewportClient V)
@@ -255,6 +255,11 @@ function Build()
 	M = RealMode();
 	Add("maps", "Map", P(Menu.List[MapAt], 2), "Enter: all maps", true);
 	Add("mode", "Mode", class'TDXMenu'.static.ModeName(M), class'TDXMenu'.static.IsVersus(M) ? "needs 2 players" : (Len(P(Menu.List[MapAt], 1)) > 1 ? "" : "the only one here"), true);
+	if (M != "D" && M != "L")
+	{
+		if (Menu.Entrances(Menu.List[MapAt], M)) Add("entrance", "Entrance", Entrance() == 0 ? "A" : "B", bPlaying ? "only yours, from the next start" : (M == "A" ? "only yours, when attacking" : "only yours"), true);
+		else Add("entrance", "Entrance", "picked by the game", "the only one here");
+	}
 	if (M == "T" || M == "O" || M == "B") Add("foes", "Enemies", class'TDXMenu'.static.FoesName(Foes), , true);
 	if (!class'TDXMenu'.static.IsVersus(M)) Add("mins", "Time limit", Mins > 0 ? Mins @ "minutes" : "as the map says", , true);
 	if (!bGuest && !class'TDXMenu'.static.IsVersus(M))
@@ -309,7 +314,7 @@ function Act(string Id)
 	switch (Id)
 	{
 		case "maps": Go('Maps'); break;
-		case "mode": case "foes": case "mins": case "friends": case "immortal": Change(Id, 1); break;
+		case "mode": case "entrance": case "foes": case "mins": case "friends": case "immortal": Change(Id, 1); break;
 		case "see": case "shots": case "steps": case "calls": Move(1); break;
 		case "hear": Go('Hear'); break;
 		case "reset": See = ""; Shots = ""; Steps = ""; Calls = ""; Reach(); SaveConfig(); Tell("Enemies notice as much as the map says again"); break;
@@ -345,10 +350,30 @@ function Change(string Id, int By)
 		case "maps": MapAt = (MapAt + By + Menu.Count) % Menu.Count; break;
 		case "mode": All = P(Menu.List[MapAt], 1); Mode = Mid(All, (InStr(All, RealMode()) + By + Len(All)) % Len(All), 1); break;
 		case "foes": Foes = (Foes + By + 3) % 3; break;
+		case "entrance": if (Menu.Entrances(Menu.List[MapAt], RealMode())) SetEntrance(1 - Entrance()); break;
 		case "mins": Mins = NextTime(By); break;
 		case "friends": bFriends = !bFriends; break;
 		case "immortal": bImmortal = !bImmortal; Reach(); break;
 	}
+}
+
+/** The entrance this player starts from, 0 for A and 1 for B. The game keeps it with the player's other settings, and each player's own game tells the host. */
+function int Entrance()
+{
+	local TDPlayerController D;
+
+	D = TDPlayerController(PC);
+	return (D != none && D.GetCurrentInsertionPoint() == 1) ? 1 : 0;
+}
+
+function SetEntrance(int N)
+{
+	local TDPlayerController D;
+
+	D = TDPlayerController(PC);
+	if (D == none) return;
+	D.SaveInsertionPoint(N); D.SaveSettings();
+	LogInternal("TDXMenu: entrance" @ Entrance());
 }
 
 function int NextTime(int By)

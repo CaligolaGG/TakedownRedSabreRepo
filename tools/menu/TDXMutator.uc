@@ -28,6 +28,15 @@ function ModifyLogin(out string Portal, out string S)
 	S = "?Team=" $ Team $ S;                                    // the first one counts
 }
 
+/** Called before the game looks for a spot itself. */
+function NavigationPoint FindPlayerStart(Controller Player, optional byte InTeam, optional string IncomingName)
+{
+	local NavigationPoint N;
+
+	if (Menu != none && Player != none) N = Menu.StartFor(Player);
+	return N != none ? N : Super.FindPlayerStart(Player, InTeam, IncomingName);
+}
+
 function Mutate(string S, PlayerController From)
 {
 	if (Left(S, 4) == "tdx " && Menu != none) Menu.Choose(Mid(S, 4), From);

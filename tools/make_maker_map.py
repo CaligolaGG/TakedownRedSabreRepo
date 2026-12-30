@@ -429,8 +429,8 @@ def make_t3d(data, lib, own={}):
     cover = [(x, y, z - 58, yaw) for x, y, z, yaw in data['cover']] if data.get('cover') else cover_points(data.get('columns', solids), props, lib, players + enemies + of('point'))
     for n, (x, y, z, yaw) in enumerate(cover):
         L += simple_actor('CoverLink', 'Cover_%d' % n, x, y, z + 58, unr(yaw))
-    for n, s in enumerate(players):                          # both insertion points, whichever the player's profile asks for
-        for tag in 'AB':
+    for n, s in enumerate(players):                          # the entrance it belongs to; both, if the map has only one: whichever the player's profile asks for
+        for tag in s.get('entrance') or 'AB':
             L += simple_actor('TDPlayerStart', 'Start%s_%d' % (tag, n), s['x'], s['y'], s['z'] + 92, unr(s['yaw']), ['InsertionTag="Insertion%s"' % tag])
     for n, s in enumerate(enemies):
         L += simple_actor('TDTeamPlayerStart', 'Enemy_%d' % n, s['x'], s['y'], s['z'] + 92, unr(s['yaw']), ['bDefenderSpot=True'])
