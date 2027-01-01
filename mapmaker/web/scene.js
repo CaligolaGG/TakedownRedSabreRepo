@@ -142,10 +142,11 @@ export function matrix(it, scale = [it.sx ?? 1, it.sy ?? 1, it.sz ?? 1]) {
     X[1] * a, Z[1] * c, Y[1] * b, it.y, 0, 0, 0, 1);
 }
 
-export function angles(quaternion) {            // the reverse, in degrees
+export function angles(quaternion, fine = 10) { // the reverse, in degrees; fine: steps per degree
   const m = new THREE.Matrix4().makeRotationFromQuaternion(quaternion).elements;
   const X = [m[0], m[2], m[1]], Z = [m[4], m[6], m[5]], Y = [m[8], m[10], m[9]];
-  const n = v => { const d = Math.round(v / rad * 10) / 10; return (d % 360 + 360) % 360; };
+  const n = v => { const d = Math.round(v / rad * fine) / fine; return (d % 360 + 360) % 360; };
+  if (Math.abs(X[2]) > 1 - 1e-6) return { yaw: n(Math.atan2(-Y[0], Y[1])), pitch: n(Math.sign(X[2]) * Math.PI / 2), roll: 0 };      // straight up or down: turn and roll are the same there
   return { yaw: n(Math.atan2(X[1], X[0])), pitch: n(Math.asin(Math.max(-1, Math.min(1, X[2])))), roll: n(Math.atan2(-Y[2], Z[2])) };
 }
 

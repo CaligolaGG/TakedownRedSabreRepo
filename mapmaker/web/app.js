@@ -17,7 +17,7 @@ const store = { get: (k, d) => { try { return JSON.parse(localStorage['tdx.' + k
 // ---------- the map ----------
 let map, selected = null, nextId = 1, dirty = false;
 const past = [], future = [];
-const ui = { view: '2d', level: 0, tab: 'build', gizmo: 'move', tool: null, ceil: false, walls: true, upper: true, snap: 32, text: '', group: '', from: '', carry: store.get('carry', true), door: 'Plywood', weapon: '', around: store.get('around', 'view'), measure: false, spread: store.get('spread', false), near: store.get('near', [500, 1000]), open: { enemies: true, distances: true, check: true, ...store.get('open', {}) } };      // open: which parts of the Map tab are unfolded
+const ui = { view: '2d', level: 0, tab: 'build', gizmo: 'move', tool: null, ceil: false, walls: true, upper: true, snap: 32, text: '', group: '', from: '', carry: store.get('carry', true), door: 'Plywood', weapon: '', around: store.get('around', 'view'), measure: false, asOne: store.get('asOne', true), spread: store.get('spread', false), near: store.get('near', [500, 1000]), open: { enemies: true, distances: true, check: true, ...store.get('open', {}) } };      // open: which parts of the Map tab are unfolded
 const base = () => G.levelBase(map, ui.level), cutAt = () => base() + 190, flags = () => map.items.filter(i => i.type === 'flag');      // cutAt: how high the top view of one of the game's maps looks into it
 const item = id => map.items.find(i => i.id === id);
 const sel = () => item(selected);
@@ -40,10 +40,10 @@ function contents(room) {
   });
 }
 // The selection, plus what its rooms take along, and the player spawns in its entrances (`spawns`: when they are moved, not when they are deleted or copied).
-function together(spawns = true) {
-  const list = picks(), ids = new Set(list.map(i => i.id)), all = map.items;
-  if (spawns) for (const e of picks()) if (e.type === 'entrance') for (const c of all) if (c.type === 'player' && !ids.has(c.id) && G.entranceOf(all, c) === e) { ids.add(c.id); list.push(c); }
-  if (ui.carry) for (const it of picks()) if (it.type === 'room') for (const c of contents(it)) if (!ids.has(c.id)) { ids.add(c.id); list.push(c); }
+function together(spawns = true, of = picks()) {
+  const list = [...of], ids = new Set(list.map(i => i.id)), all = map.items;
+  if (spawns) for (const e of of) if (e.type === 'entrance') for (const c of all) if (c.type === 'player' && !ids.has(c.id) && G.entranceOf(all, c) === e) { ids.add(c.id); list.push(c); }
+  if (ui.carry) for (const it of of) if (it.type === 'room') for (const c of contents(it)) if (!ids.has(c.id)) { ids.add(c.id); list.push(c); }
   return list;
 }
 const tidy = v => Math.round(v * 100) / 100;
@@ -53,6 +53,24 @@ function turn(list, a, c) {
 function pivot() {                             // a room turns round its own middle, a group round the middle of the group
   const l = picks(); if (l.length === 1) return { x: l[0].x, y: l[0].y };
   const mid = k => { const v = l.map(i => i[k]); return Math.round((Math.min(...v) + Math.max(...v)) / 2 / 8) * 8; }; return { x: mid('x'), y: mid('y') };
+}
+// Turning several things in any direction: as one piece around the middle of the group, or (ui.asOne off) each around itself. Only objects and cover blocks can tilt;
+// in a tilted group everything else stays upright and goes along with its place.
+const tilts = it => it.type === 'prop' || it.type === 'block', asOne = () => ui.asOne || !extra.size, own = it => new THREE.Quaternion().setFromRotationMatrix(S.matrix(it, [1, 1, 1]));
+const center = exact => { const m = middle(); return exact && m ? { x: m.x, y: m.z, z: m.y } : { ...pivot(), z: m?.y ?? 0 }; },      // flat turns use a middle on the grid; exact: for tilting, so that four quarters end where they began
+   yawOf = q => Math.hypot(q.y, q.w) < 1e-6 ? 0 : -2 * Math.atan2(q.y, q.w) * 180 / Math.PI;
+function spin(list, q, c) {                    // q: a turn in the world
+  const a = tidy(yawOf(q)); if (Math.hypot(q.x, q.z) < 1e-6) return turn(list, a, c); const m = V(c.x, c.y, c.z);
+  for (const it of list) {
+    const up = lift(it), p = V(it.x, it.y, it.z + up).sub(m).applyQuaternion(q).add(m), o = tilts(it) && q.clone().multiply(own(it)); it.x = tidy(p.x); it.y = tidy(p.z); it.z = tidy(p.y - up);
+    if (o) Object.assign(it, S.angles(o, 100)); else if ('yaw' in it) it.yaw = tidy(((it.yaw + a) % 360 + 360) % 360);
+  }
+}
+function eachAlone(fn) { const done = new Set(); for (const p of picks()) { const l = together(true, [p]).filter(i => i === p || !isPicked(i.id) && !done.has(i.id)); l.forEach(i => done.add(i.id)); fn(p, l, { x: p.x, y: p.y }); } }      // l: with what a room or an entrance takes along
+// d: the turn as the handle (or each thing) sees it, from: how the handle stood before.
+function rotateAll(d, c, from = new THREE.Quaternion()) {
+  const world = from.clone().multiply(d).multiply(from.clone().invert()); if (asOne()) return spin(together(), world, c);
+  eachAlone((p, l, at) => { if (tilts(p)) Object.assign(p, S.angles(own(p).multiply(d), 100)); else turn(l, tidy(yawOf(world)), at); });
 }
 function choose(ids) { const l = [...new Set(ids)].map(item).filter(Boolean).sort((a, b) => BIG.includes(b.type) - BIG.includes(a.type)).map(i => i.id); selected = l[0] ?? null; extra = new Set(l.slice(1)); mark(); renderPanel(); }
 function toggle(id) { const l = picks().map(i => i.id); choose(l.includes(id) ? l.filter(i => i !== id) : [...l, id]); }
@@ -332,9 +350,11 @@ function mark() {
   if (it && !ui.tool && !dragging) {
     handle.position.copy(V(it.x, it.y, it.z + lift(it))); handle.scale.set(1, 1, 1);
     const m = new THREE.Matrix4(); S.matrix(it, [1, 1, 1]).decompose(new THREE.Vector3(), handle.quaternion, new THREE.Vector3()); m.identity();
-    let mode = ui.gizmo; if (mode === 'scale' && !picks().some(resizable) || mode === 'rotate' && !('yaw' in it)) mode = 'move';
+    let mode = ui.gizmo; const several = extra.size > 0, round = !several || asOne() ? it : picks().find(tilts) || picks().find(i => 'yaw' in i);
+    if (mode === 'scale' && !picks().some(resizable) || mode === 'rotate' && !(several && asOne()) && !(round && 'yaw' in round)) mode = 'move';
+    if (mode === 'rotate' && several) { if (asOne()) { const c = center(); handle.position.copy(V(c.x, c.y, c.z)); handle.quaternion.identity(); } else { handle.position.copy(V(round.x, round.y, round.z + lift(round))); handle.quaternion.copy(own(round)); } }
     gizmo.setMode({ move: 'translate', rotate: 'rotate', scale: 'scale' }[mode]); gizmo.setSpace(mode === 'move' ? 'world' : 'local');
-    const free = it.type === 'prop' || it.type === 'block', flat = ui.view === '2d';
+    const free = picks().some(tilts), flat = ui.view === '2d';
     gizmo.showX = gizmo.showZ = mode !== 'rotate' || free && !flat; gizmo.showY = mode === 'rotate' || !flat; gizmo.attach(handle);
   } else if (!dragging) gizmo.detach();
   draw();
@@ -346,7 +366,7 @@ const shift = (list, dx, dy, dz = 0) => { dx = snapV(dx); dy = snapV(dy); dz = M
 let dragging = null;                          // {kind, ...} while the mouse changes something
 gizmo.addEventListener('dragging-changed', e => {
   const it = sel(); if (!it) return;
-  if (e.value) { begin(); dragging = { kind: 'gizmo', start: { ...it }, list: together().map(i => ({ ...i })), c: pivot() }; oTop.enabled = oPersp.enabled = false; }
+  if (e.value) { begin(); dragging = { kind: 'gizmo', start: { ...it }, list: together().map(i => ({ ...i })), c: gizmo.mode === 'rotate' ? center(gizmo.axis !== 'Y') : pivot(), from: handle.quaternion.clone() }; oTop.enabled = oPersp.enabled = false; }
   else { dragging = null; oTop.enabled = ui.view === '2d'; oPersp.enabled = ui.view === '3d'; commit(); }
 });
 // The sizes of a thing in units, and how to change one of them (0 width, 1 depth, 2 height). A floor or ceiling has no height of its own.
@@ -390,9 +410,12 @@ let ctrl = false; for (const t of ['pointerdown', 'pointermove', 'keydown', 'key
 gizmo.addEventListener('objectChange', () => {
   const it = sel(), s = dragging?.start; if (!it || !s) return;
   if (dragging.list.length > 1 && gizmo.mode !== 'scale') {        // a group moves and turns as one piece
-    const was = dragging.list.map(i => Object.assign(item(i.id), i));
+    const was = dragging.list.map(i => { const it = item(i.id); for (const k of ['pitch', 'roll']) if (!(k in i)) delete it[k]; return Object.assign(it, i); });
     if (gizmo.mode === 'translate') shift(was, handle.position.x - s.x, handle.position.z - s.y, ui.view === '2d' ? 0 : handle.position.y - s.z - lift(s));
-    else { const q = ui.snap > 1 ? 15 : 1; turn(was, Math.round((S.angles(handle.quaternion).yaw - (s.yaw || 0)) / q) * q, dragging.c); }
+    else {
+      const d = dragging.from.clone().invert().multiply(handle.quaternion), step = (ui.snap > 1 ? 15 : 1) * Math.PI / 180; if (d.w < 0) d.set(-d.x, -d.y, -d.z, -d.w);
+      const axis = new THREE.Vector3(d.x, d.y, d.z), a = Math.round(2 * Math.atan2(axis.length(), d.w) / step) * step; rotateAll(a ? d.setFromAxisAngle(axis.normalize(), a) : d.identity(), dragging.c, dragging.from);
+    }
   } else if (gizmo.mode === 'translate') {
     it.x = snapV(handle.position.x); it.y = snapV(handle.position.z); const up = Math.round(handle.position.y / 8) * 8; if (ui.view !== '2d') { if (it.type === 'ceil') it.h = Math.max(8, up - s.z); else it.z = up; } else it.z = s.z;
     if (it.type === 'door') { Object.assign(it, wallSpot(it.x, it.y, it.z, it.id) || {}); roomy(it); }
@@ -451,7 +474,7 @@ function setTool(t) {
   document.querySelectorAll('[data-key]').forEach(b => b.classList.toggle('on', b.dataset.key === ui.tool)); mark(); hint(); renderPanel();
 }
 function hint(t) {
-  $('hint').textContent = t || (tool ? tool.group ? `Click to place the copy (${tool.group.length} things). R turns it. Esc to stop.` : tool.draw ? `${tool.help || KINDS[tool.key].help} on the grid. Esc to stop.` : 'Click to place. R turns it, Shift+R by 15°. Esc to stop.'
+  $('hint').textContent = t || (tool ? tool.group ? `Click to place the copy (${tool.group.length} things). R turns it. Shift-click places more than one. Esc to stop.` : tool.draw ? `${tool.help || KINDS[tool.key].help} on the grid. Esc to stop.` : `Click to place. R turns it, Shift+R by 15°. ${tool.key === 'paste' ? 'Shift-click places more than one. ' : ''}Esc to stop.`
     : ui.view === '2d' ? 'Click selects, drag moves. Drag a rectangle or Shift-click for several. Right mouse pans, wheel zooms.' : 'Click to select, drag to move. Right mouse turns the view, middle pans, wheel zooms.');
 }
 // The first solid surface under the mouse (or along another ray): the thing, the point, which way it faces, and what part of a room it is.
@@ -507,7 +530,7 @@ function groupAt(e) {                         // where the copied group would la
 // Copies that would put a second door or opening on top of an existing one are left out, for example in a shared wall.
 const fresh = l => l.filter(i => !(i.type === 'door' || i.type === 'opening') || !map.items.some(o => o.type === i.type && Math.abs(o.z - i.z) < 40 && Math.hypot(o.x - i.x, o.y - i.y) < 40));
 function addCopies(l) {                       // `was` is the number of the original: route points follow the copy of their enemy
-  const ids = new Map(), n = fresh(l).map(({ was, ...i }) => { const c = { ...i, id: nextId++ }; ids.set(was, c.id); return c; });
+  const ids = new Map(), n = fresh(l).map(({ was, on, ...i }) => { const c = { ...i, id: nextId++ }; ids.set(was, c.id); return c; });
   for (const c of n) if (c.type === 'point') c.of = ids.get(c.of);
   map.items.push(...n); return n;
 }
@@ -547,9 +570,12 @@ canvas.addEventListener('pointerdown', e => {
   canvas.focus(); if (e.button !== 0 || gizmo.axis && gizmo.object) return;
   aim(e);
   if (tool) {
-    if (tool.group) { const l = groupAt(e); if (l) edit(() => addCopies(l)); }
+    if (tool.group) {
+      const l = groupAt(e); let n = []; if (l) edit(() => { const src = fresh(l), some = src.some(i => i.on); n = addCopies(src).filter((c, k) => !some || src[k].on).map(c => c.id); });
+      if (n.length && !e.shiftKey) { setTool(null); choose(n); }
+    }
     else if (tool.draw) { const p = spot(tool.key); if (p) dragging = { kind: 'draw', z: p.z, h: p.h, a: { x: snapV(p.x), y: snapV(p.y) } }; }
-    else { const it = candidate(e); if (it) { edit(() => { it.id = nextId++; map.items.push(it); }); selected = null; mark(); if (isDebug(it)) { setTool(null); select(it.id); } } else if (tool.key === 'door') hint('A door needs a wall: point at one.'); }
+    else { const it = candidate(e); if (it) { edit(() => { it.id = nextId++; map.items.push(it); }); selected = null; mark(); if (isDebug(it) || tool.key === 'paste' && !e.shiftKey) { setTool(null); select(it.id); } } else if (tool.key === 'door') hint('A door needs a wall: point at one.'); }
     canvas.setPointerCapture(e.pointerId); return;
   }
   const id = pick()?.id ?? null, add = e.shiftKey || e.ctrlKey || e.metaKey, flat = ui.view === '2d', big = !id || BIG.includes(item(id).type), had = isPicked(id);
@@ -656,7 +682,7 @@ function flyBy(dt) {
   d.multiplyScalar(dt * (fly.fast ? 3 : 1) * (ui.view === '2d' ? 800 / top.zoom : clamp(persp.position.distanceTo(oPersp.target) * .7, 400, 2200)));      // further away: faster
   o.target.add(d); o.object.position.add(d); o.update(); if (tool) followMouse(); draw();
 }
-const turnBy = a => edit(() => turn(together(), a, pivot()));
+const turnBy = (a, flip = true) => edit(() => { if (asOne()) turn(together(), a, pivot()); else eachAlone((p, l, at) => turn(l, flip && p.type === 'door' ? 180 : a, at)); });      // flip: a door on its own turns round in its wall
 function remove() {
   const l = together(false), ids = new Set(l.map(i => i.id)); if (!l.length) return; const along = l.length - picks().length;
   edit(() => { map.items = map.items.filter(i => !ids.has(i.id) && !(i.type === 'point' && ids.has(i.of))); selected = null; extra.clear(); });
@@ -675,12 +701,12 @@ function duplicate() {
 function span(l) { const v = l.flatMap(i => { const [a, b] = G.rot(i.w / 2, i.d / 2, i.yaw || 0), [c, d] = G.rot(i.w / 2, -i.d / 2, i.yaw || 0), r = Math.max(Math.abs(a), Math.abs(c)); return [i.x - r, i.x + r]; }); return Math.round(Math.max(...v) - Math.min(...v)); }
 function copy() {                              // kept in the browser, so it also works from one map to another
   const l = copyable(), it = sel(); if (!it) return; if (!l.length) return noCopy(); const c = { x: snapV(it.x), y: snapV(it.y), z: G.levelBase(map, G.levelOf(map, it.z)) };
-  store.set('clip', l.map(({ id, ...i }) => ({ ...i, was: id, x: tidy(i.x - c.x), y: tidy(i.y - c.y), z: i.z - c.z }))); toast(`Copied ${l.length > 1 ? l.length + ' things' : titleOf(it).toLowerCase()}. Ctrl+V places the copy.`);
+  store.set('clip', l.map(({ id, ...i }) => ({ ...i, was: id, on: isPicked(id), x: tidy(i.x - c.x), y: tidy(i.y - c.y), z: i.z - c.z }))); toast(`Copied ${l.length > 1 ? l.length + ' things' : titleOf(it).toLowerCase()}. Ctrl+V places the copy.`);
 }
 function paste() {
   const l = store.get('clip'); if (!l?.length) return toast('Nothing copied yet. Select something and press Ctrl+C.');
   if (l.length > 1) return setTool({ key: 'paste', group: l });
-  const { x, y, z, was, ...one } = l[0]; setTool({ key: 'paste', make: () => ({ ...one, dz: one.type === 'prop' ? 0 : z }) });
+  const { x, y, z, was, on, ...one } = l[0]; setTool({ key: 'paste', make: () => ({ ...one, dz: one.type === 'prop' ? 0 : z }) });
 }
 function setGizmo(g) { ui.gizmo = g; document.querySelectorAll('[data-g]').forEach(b => b.classList.toggle('on', b.dataset.g === g)); mark(); }
 function setView(v) {
@@ -889,6 +915,13 @@ function weaponPicker(now, pick) {            // now: what the chosen enemies ca
     ...Object.entries(groups).map(([g, l]) => h('optgroup', { label: g }, ...l.map(([k, n]) => opt(k, n))))),
     h('p', { className: 'dim', textContent: one === '' ? 'The game picks: mostly AKM, M5 and AK-74, sometimes a shotgun or only a pistol.' : one === null ? 'Pick one to give it to all of them.' : 'Always this weapon' + (G.WEAPONS[one]?.[1] === 'Pistols' ? '.' : ', with a pistol as a spare.') }));
 }
+function turnFields(l) {                       // for several things: how far to turn them from where they are now
+  const by = (label, title, fn) => field(label, h('input', { type: 'number', step: 15, value: 0, title, onchange: e => { const v = parseFloat(e.target.value); if (v) fn(v); else renderPanel(); } })), n = l.filter(tilts).length;
+  const tilt = k => v => { const c = center(true); edit(() => rotateAll(S.turned({ yaw: 0, pitch: 0, roll: 0, [k]: v }), c)); };
+  return [h('h4', { textContent: 'Rotate by' }), h('label', { className: 'choice', title: 'Off: each one turns around itself and stays in its place' }, h('input', { type: 'checkbox', checked: ui.asOne, onchange: e => { ui.asOne = e.target.checked; store.set('asOne', ui.asOne); mark(); renderPanel(); } }), h('span', { textContent: 'Rotate as one group' })),
+    by('Turn', 'Degrees, from how they are now', v => turnBy(v, false)), ...(n ? [by('Tilt', 'Degrees, from how they are now', tilt('pitch')), by('Roll', 'Degrees, from how they are now', tilt('roll'))] : []),
+    h('p', { className: 'dim', textContent: (ui.asOne ? 'Around the middle of the group.' : 'Each one around itself, in its place.') + (n && n < l.length ? ` ${l.length - n} of them can't tilt and stay upright.` : '') }), h('div', { className: 'row' }, h('button', { textContent: 'Turn 90°', title: 'R', onclick: () => turnBy(90) }))];
+}
 function sizeFields(l) {                       // for several things: one number for all of them, or a percentage
   const some = l.filter(resizable); if (!some.length) return [];
   const num = (label, k) => {
@@ -921,7 +954,7 @@ function renderPanel() {
     const along = together().length - l.length;
     p.append(h('h3', { textContent: `${l.length} things selected` }), h('p', { className: 'dim', textContent: Object.entries(kinds).map(([k, n]) => `${k}: ${n}`).join(', ') + (along ? `. With ${along} more inside.` : '.') }),
       h('p', { className: 'dim', textContent: 'Drag any of them to move all. Shift-click takes one out.' }), ...(l.some(i => i.type === 'room') ? [carry()] : []),
-      h('div', { className: 'row' }, h('button', { textContent: 'Turn 90°', title: 'R', onclick: () => turnBy(90) })), acts(), ...sizeFields(l));
+      acts(), ...turnFields(l), ...sizeFields(l));
     const doors = l.filter(i => i.type === 'door'); if (doors.length) p.append(h('h4', { textContent: `Look of the ${doors.length > 1 ? doors.length + ' doors' : 'door'}` }), doorPicker(null, k => setDoors(doors, k)));
     const armed = l.filter(i => i.type === 'enemy'); if (armed.length) p.append(h('h4', { textContent: `Weapon of the ${armed.length > 1 ? armed.length + ' enemies' : 'enemy'}` }), weaponPicker(armed.map(i => i.weapon || ''), k => setWeapons(armed, k)), ...areaFields(armed));
     const things = l.filter(i => i.type === 'prop' && !i.thru && (lib.models.get(i.model)?.solid ?? 'none') !== 'none'); if (things.length) p.append(h('h4', { textContent: things.length > 1 ? `Destructible: ${things.length} objects` : 'Destructible: 1 object' }), ...breakFields(things)); worksAs(p, things); return;

@@ -263,6 +263,14 @@ Choose it in the **Map** tab, under **Sky**. You see it through windows and open
 | `Ctrl`+`Z`, `Ctrl`+`Y` | Undo, redo |
 | `Ctrl`+`S` | Save |
 
+**Pasting:** after you place a copy, it is selected, so you can move or rotate it at once. `Shift`-click to place more than one.
+
+**Rotating several things:** select them and use **Rotate**, in 3D in every direction, or type degrees on the right: **Turn**, **Tilt** and **Roll** count from how they are now.
+
+- **Rotate as one group** on: they turn around the middle of the group, as if they were one thing.
+- Off: each one turns around itself and stays in its place.
+- Only objects and cover blocks can tilt. In a tilted group, everything else (rooms, walls, doors, spawns) stays upright and only changes its place.
+
 **Resizing several things:** select them and pull the **Resize** handles: each one grows by the same factor, around its own middle. On the right, **Width**, **Depth** and **Tall** give all of them the same size, for example the same height for all walls. **Percent** makes them bigger or smaller together. Turn on **Resize as one group** to change the distances between them too, as if they were one thing. Spawns and doors keep their size.
 
 A room takes everything in it along when you move, copy or delete it. Turn off **Take along** on the right to handle the room alone. Copied enemies keep their weapon and route. Player spawns in a copied room stay out, because a map needs only one set.
