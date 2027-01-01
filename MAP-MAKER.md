@@ -53,14 +53,14 @@ What is different from the original:
 | **Ceiling** | Drag a rectangle. It lies on the tallest wall there, otherwise 320 above the floor; in 3D you can drag from one wall top to another. **Above floor** on the right changes the height. While **Ceilings** at the top is off you see only its outline: click the small cross in its middle to select it. Rooms already have their own. |
 | **Door** | Click on a wall. Pick one of 13 looks on the right: 10 hinged, 3 sliding. |
 | **Opening** | Doorway, window or hole in the floor. For a window, raise it and make it less tall. |
-| **Stairs** | Click. They go one storey up and cut the hole in the floor above. You walk on them smoothly, like on a ramp. Stairs steeper than 45 degrees feel like steps. **Open underneath** leaves out everything below the steps, like a fire escape. |
+| **Stairs** | Click. They go one storey up and cut the hole in the floor above. You walk on them smoothly, like on a ramp. Stairs steeper than 45 degrees feel like steps. **Open underneath** leaves out everything below the steps, like a fire escape, so people can walk there. |
 | **Cover block** | Click, then resize it. It turns in every direction, for ramps, slanted roofs or beams: use **Rotate** in 3D, or **Turn**, **Tilt** and **Roll** on the right. It turns around the middle of its underside, so raise it afterwards if a corner sinks into the floor. People can walk up slopes of up to 45 degrees, but only stairs count as a way to another storey for enemy routes. |
 | **Light** | Extra light. Rooms already have their own. |
 | **Editor flag** | Click. A note for yourself, with a name and a description on the right. It is not in the game. Pick it in **Flags** at the top and the camera goes there. |
 
 Click a room, wall or block to change its surfaces on the right. A cover block can also be **Invisible**: nobody sees it, and nobody can pass it.
 
-**Objects** has over 1,100 things from the game's maps, and 16 we made ourselves (group **Hotel**, and the car under **Vehicles**). Search by name, or filter by group and source map. The doors and lamps in there are only decoration: use the tools above for working ones. Stairs can be made to work, see below.
+**Objects** has over 1,100 things from the game's maps, and 22 we made ourselves (groups **Hotel** and **Fast food**, and the car under **Vehicles**). Search by name, or filter by group and source map. The doors and lamps in there are only decoration: use the tools above for working ones. Stairs can be made to work, see below.
 
 ### Objects that work as a floor or as stairs
 
@@ -281,6 +281,8 @@ Camera buttons, at the top right of the view:
 You walk with the game's own speeds, sizes and step height. `W A S D` moves, `Shift` runs, `Ctrl` sprints while running, `C` crouches, `Q` and `E` lean, `Space` opens hinged doors (sliding ones open by themselves), `Esc` pauses.
 
 It's a rough picture for enemies: they follow their routes in straight lines, even through walls and closed doors, and never react to you.
+
+**Start somewhere else:** in the **Spawns** tab, click **Debug spawn** and then a spot on the map, on any storey. **Test map** now starts there, looking along the arrow. There is only one: placing it again moves it. Delete it to start at the player spawn again. It is not saved in the map file and never in the game; only your browser remembers it, for each map.
 
 ## Build for game
 

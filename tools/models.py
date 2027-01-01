@@ -240,11 +240,98 @@ def sign():
     return o
 
 
+# ---------- fast food ----------
+RED, YELLOW, SCREEN = paint(.42, .02, .015), paint(.75, .42, .02), ('glow', (.75, .8, .85))
+BUN, MEAT, SALAD = paint(.5, .23, .06), paint(.09, .035, .015), paint(.1, .32, .03)
+FONT = {'A': '01110 10001 10001 11111 10001 10001 10001', 'B': '11110 10001 10001 11110 10001 10001 11110', 'E': '11111 10000 10000 11110 10000 10000 11111', 'G': '01111 10000 10000 10111 10001 10001 01110', 'M': '10001 11011 10101 10101 10001 10001 10001',
+        'N': '10001 11001 10101 10011 10001 10001 10001', 'O': '01110 10001 10001 10001 10001 10001 01110', 'R': '11110 10001 10001 11110 10100 10010 10001', 'S': '01111 10000 10000 01110 00001 00001 11110', 'U': '10001 10001 10001 10001 10001 10001 01110', 'D': '11110 10001 10001 10001 10001 10001 11110', 'H': '10001 10001 10001 11111 10001 10001 10001',
+        '1': '00100 01100 00100 00100 00100 00100 01110', '2': '01110 10001 00001 00110 01000 10000 11111', '3': '11110 00001 00001 01110 00001 00001 11110', '5': '11111 10000 11110 00001 00001 10001 01110', '9': '01110 10001 10001 01111 00001 00001 01110', '.': '00000 00000 00000 00000 00000 00000 00100', ' ': ' '.join(['00000'] * 7)}
+
+
+def text(s, left, z, cell, x0, x1):
+    """Letters made of little blocks, read from +X: they run from `left` towards -Y, z is their foot. Blocks in a row or column are joined."""
+    out = []
+    for n, c in enumerate(s):
+        on = {(i, 6 - j) for j, row in enumerate(FONT[c].split()) for i, v in enumerate(row) if v == '1'}
+        while on:
+            i, j = min(on); w = h = 1
+            while (i, j + h) in on: h += 1
+            if h == 1:
+                while (i + w, j) in on: w += 1
+            on -= {(i + a, j + b) for a in range(w) for b in range(h)}; y = left - (n * 6 + i) * cell; out.append(box(x0, y - w * cell, z + j * cell, x1, y, z + (j + h) * cell))
+    return out
+
+
+def burger(y, z, s, x0, x1):
+    """The picture of a burger, 2s wide: flat, seen from +X."""
+    side = lambda p: loft([[(x, y + a * s, z + b * s) for a, b in p] for x in (x0, x1)]); arc = [(math.cos(math.pi * k / 8), .72 + .62 * math.sin(math.pi * k / 8)) for k in range(9)]
+    return [(BUN, side(arc)), (SALAD, side([(-1.06, .6), (1.06, .6), (1, .72), (-1, .72)])), (MEAT, side([(-.98, .38), (.98, .38), (.98, .6), (-.98, .6)])), (YELLOW, side([(-1, .32), (1, .32), (1, .38), (-1, .38)])), (BUN, side([(-.86, 0), (.86, 0), (1, .14), (1, .32), (-1, .32), (-1, .14)]))]
+
+
+def food_sign():
+    """BURGER BASE in letters of light, with a burger, 800 wide and 170 high. Read from +X."""
+    red = 'glow', (1.0, .12, .02); o = [(BLACK, box(-14, -400, 0, 0, 400, 160)), (YELLOW, box(-16, -406, -6, 5, 406, 0)), (YELLOW, box(-16, -406, 160, 5, 406, 166))] + [(YELLOW, box(-16, y, 0, 5, y + 6, 160)) for y in (-406, 400)]
+    return o + burger(312, 34, 68, 0, 8) + [(red, p) for p in text('BURGER BASE', 222, 47, 9.2, 0, 8)]
+
+
+def menu_board():
+    """Three lit boards with prices, 330 wide and 100 high, to hang over the counter."""
+    o = [(BLACK, box(-6, -166, 0, 2, 166, 100))]; price = 'glow', (1.0, .62, .08)
+    for k, (p, name) in enumerate((('3.95', 'BURGER'), ('5.99', 'MENU'), ('1.25', 'SODA'))):
+        m = 110 - 110 * k; o += [(price, q) for q in text(p, m + 30, 10, 2.6, 3, 4)] + [(SCREEN, q) for q in text(name, m + 3 * len(name) * 2.2, 76, 2.2, 3, 4)]
+        if k < 2: o += [(a, b) for a, b in burger(m + (26 if k else 0), 32, 22, 3, 5)]
+        if k: y = m - (20 if k == 1 else 0); o += [(RED, loft([[(x, y - 9, 32), (x, y + 9, 32), (x, y + 13, 62), (x, y - 13, 62)] for x in (3, 5)])), (SCREEN, box(3, y - 14.5, 62, 5.5, y + 14.5, 66)), (SCREEN, box(3, y + 2, 66, 4.5, y + 4.5, 73))]
+    return o
+
+
+def till():
+    """For the counter. The cashier stands at +X; the customer sees the small display at the back."""
+    o = [(BLACK, box(-20, -21, 0, 20, 21, 11, cut=2)), (STEEL, box(20, -19, 2, 21, 19, 9)), (BLACK, box(21, -5, 5, 22.5, 5, 7)), (BLACK, box(-6, -5, 11, 2, 5, 22))]
+    tilt = lambda x, z0, z1, y0, y1, d: loft([[(x + d, y, z0) for y in (y0, y1)] + [(x - 9 * (z1 - z0) / 26 + d, y, z1) for y in (y1, y0)] for d in (0, d)])
+    at = lambda z: 9 - 9 * (z - 18) / 26
+    o += [(BLACK, tilt(9, 18, 44, -20, 20, -3)), (SCREEN, tilt(at(19.5) + .05, 19.5, 42.5, -18.5, 18.5, .5))]
+    for r in range(3):
+        for c in range(4): z = 21 + 7 * r; o += [((RED, YELLOW, SALAD, ('glow', (.08, .3, .8)))[(r + c) % 4], tilt(at(z) + .5, z, z + 5, 17 - 9 * c - 7, 17 - 9 * c, .5))]
+    return o + [(BLACK, box(-16, -9, 11, -13, 9, 34)), (('glow', (.05, .8, .5)), box(-16.5, -8, 25, -16, 8, 32)), (BLACK, box(-19, 11, 11, -9, 19, 14)), (STEEL, box(-18, 12, 14, -10, 18, 14.6))]
+
+
+def order_stand():
+    """The automatic ordering stand: a tall screen on a foot. One orders from +X."""
+    o = [(BLACK, slab(-26, -34, 0, 26, 34, 5, 2)), (WHITE, box(-12, -30, 5, 6, 30, 74, cut=3)), (RED, box(-10, -34, 74, 6, 34, 184, cut=3)), (RED, slab(-12, -36, 184, 9, 36, 206, 3)), (BLACK, box(6, -31, 79, 8, 31, 180)), (SCREEN, box(8, -28.5, 82, 8.6, 28.5, 177))]
+    o += [(WHITE, q) for q in text('ORDER', 24.5, 189.5, 1.7, 9, 10)] + burger(0, 146, 17, 8.6, 9.4)
+    for r in range(3):
+        for c in range(2): y = 25 - 27 * c; o += [((YELLOW, RED, SALAD)[(r + c) % 3], box(8.6, y - 23, 97 + 15.5 * r, 9.2, y, 109 + 15.5 * r))]
+    o += [(SALAD, box(8.6, -25, 85, 9.4, 25, 93)), (BLACK, turn(box(6, -8, 52, 14, 8, 68), 0)), (SCREEN, box(14, -5, 61, 14.4, 5, 66)), (BLACK, box(6, 14, 62, 7, 26, 64)), (WHITE, box(6, 16, 54, 7.5, 24, 62))]
+    return o
+
+
+def fryer():
+    """Two pans of hot oil with baskets, 84 wide. Its back belongs against a wall."""
+    oil, fries = paint(.3, .15, .015), paint(.72, .45, .08); o = [(BLACK, box(-38, -40, 0, 32, 40, 8)), (STEEL, box(-42, -42, 8, 38, 42, 80)), (STEEL, box(-42, -42, 80, -34, 42, 128)), (STEEL, box(28, -42, 80, 38, 42, 94))] + [(STEEL, box(-34, y - 2, 80, 28, y + 2, 94)) for y in (-40, 0, 40)]
+    for m in (-20, 20):
+        o += [(oil, box(-34, m - 18, 80, 28, m + 18, 88)), (STEEL, box(38, m - 17, 12, 39.2, m + 17, 66)), (BLACK, box(39.2, m - 8, 58, 41, m + 8, 61)), (RED, rod((38, m, 73), (42, m, 73), 3.6, 10)), (('glow', (1.0, .3, .02)), box(38, m + 9, 72, 38.6, m + 12, 75))]
+        up = 6 if m > 0 else 0; z = 86 + up; x0, x1 = -26, 14
+        o += [(STEEL, rod((x0, m + s * 13, z + 14), (x1, m + s * 13, z + 14), .9, 5)) for s in (-1, 1)] + [(STEEL, rod((x, m - 13, z + 14), (x, m + 13, z + 14), .9, 5)) for x in (x0, x1)]
+        o += [(STEEL, box(x0 + 8 * i, m + s * 13 - .4, z, x0 + 8 * i + .8, m + s * 13 + .4, z + 14)) for s in (-1, 1) for i in range(6)] + [(fries, box(x0 + 1, m - 12, z, x1 - 1, m + 12, z + (10 if up else 4)))]
+        o += [(STEEL, rod((x1, m, z + 14), (44, m, z + 22), 1.3, 6)), (BLACK, rod((36, m, z + 19.7), (54, m, z + 25), 2.2, 8))]
+        if up: o += [(fries, turn(box(-22 + 8 * i, m - 10 + (i * 7) % 11, z + 9, -10 + 8 * i, m - 8 + (i * 7) % 11, z + 11.5), 35 * i, (-16 + 8 * i, m))) for i in range(4)]
+    return o
+
+
+def soda():
+    """A soda fountain for a counter at least 50 deep, 92 wide: five taps, cups on top."""
+    tint = [RED, YELLOW, SALAD, ('glow', (.08, .3, .8)), RED]; o = [(BLACK, box(-22, -46, 0, 22, 46, 6)), (STEEL, box(-12, -43, 6, 20, 43, 7)), (STEEL, box(-22, -46, 6, -12, 46, 74)), (STEEL, box(-12, -46, 46, 14, 46, 74)), (RED, slab(-23, -47, 74, 16, 47, 80, 2)), (SCREEN, box(14, -43, 57, 14.6, 43, 72))]
+    for k, m in enumerate((-34, -17, 0, 17, 34)): o += [(tint[k], box(14.6, m - 6, 59, 15.2, m + 6, 70)), (BLACK, box(14, m - 4, 47, 18, m + 4, 55)), (BLACK, lathe(8, m, [(2, 38), (3.2, 41), (3.2, 46)], 8)), (STEEL, box(8, m - 1, 34, 9.4, m + 1, 40))]
+    o += [(WHITE, lathe(x, m, [(3.2, 80), (4.6, 80 + h)], 10)) for x, m, h in ((-8, -30, 26), (4, -30, 18), (-8, -18, 22), (4, -18, 12), (-8, 28, 20))] + [(RED, lathe(4, 28, [(3.2, 80), (4.6, 91)], 10))]
+    return o
+
+
 # name in the package: (title, group in the map maker, parts, something to bump into)
 MODELS = {'Bed_Double': ('Double bed', 'Hotel', bed, True), 'Nightstand': ('Nightstand', 'Hotel', nightstand, True), 'Wardrobe': ('Wardrobe', 'Hotel', wardrobe, True), 'Curtains': ('Curtains', 'Hotel', curtains, False),
           'Toilet': ('Toilet', 'Hotel', toilet, True), 'Washbasin': ('Washbasin', 'Hotel', basin, True), 'Shower': ('Shower cabin', 'Hotel', shower, True), 'Stove': ('Stove', 'Hotel', stove, True),
           'Washer': ('Washing machine', 'Hotel', lambda: machine(False), True), 'Dryer': ('Dryer', 'Hotel', lambda: machine(True), True), 'Laundry_Cart': ('Laundry cart', 'Hotel', cart, True), 'Car': ('Car', 'Vehicles', car, True),
-          'Table_Setting': ('Plates and glasses for four', 'Hotel', setting, False), 'Plates': ('Stacks of plates', 'Hotel', plates, False), 'Glasses': ('Tray of glasses', 'Hotel', glasses, False), 'Hotel_Sign': ('Hotel sign', 'Hotel', sign, False)}
+          'Table_Setting': ('Plates and glasses for four', 'Hotel', setting, False), 'Plates': ('Stacks of plates', 'Hotel', plates, False), 'Glasses': ('Tray of glasses', 'Hotel', glasses, False), 'Hotel_Sign': ('Hotel sign', 'Hotel', sign, False),
+          'Burger_Sign': ('Fast food sign', 'Fast food', food_sign, False), 'Menu_Board': ('Menu board', 'Fast food', menu_board, False), 'Till': ('Till', 'Fast food', till, True), 'Order_Stand': ('Automatic ordering stand', 'Fast food', order_stand, True), 'Fryer': ('Fryer', 'Fast food', fryer, True), 'Soda_Machine': ('Soda machine', 'Fast food', soda, True)}
 # Other colors for the paint of the car, chosen per object: item.mats = {0: name}
 COLORS = {'TDX.CarBlue': (.02, .05, .16), 'TDX.CarSilver': (.36, .37, .39), 'TDX.CarBlack': (.015, .015, .018), 'TDX.CarGreen': (.02, .09, .05)}
 

@@ -303,11 +303,14 @@ def inside(b, x, y, margin=0.0):
 def stair_helpers(n, it, ramp):
     """The invisible ramp over the steps, on which everybody walks (ramp() in geometry.js; bullets, grenades' owners and bodies don't notice it), and guards along
     the sides and the back of the stair hole, which exist only while the editor works out where enemies can walk. Without them the walkway is a patchwork that
-    enemies leave at the sides or get stuck on. Stairs that are too steep for a ramp get it for the walkways only. -> (names of the temporary ones, text)"""
-    w, d, h = it['w'], it['d'], it['h']; run = w / it.get('n', max(2, math.ceil(h / 16))); G, UP, FREE = 8, 60, 40        # steps as in geometry.js
+    enemies leave at the sides or get stuck on. Stairs that are too steep for a ramp get it for the walkways only.
+    Below open stairs all of it ends just under the steps, so that everybody can go there. -> (names of the temporary ones, text)"""
+    w, d, h = it['w'], it['d'], it['h']; n_steps = it.get('n', max(2, math.ceil(h / 16))); run, rise = w / n_steps, h / n_steps; G, UP, FREE = 8, 60, 40        # steps as in geometry.js
     box = lambda x0, x1, z0, z1: [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
-    shapes = [([(-w / 2 - run, 0), (w / 2, 0), (w / 2, h), (w / 2 - run, h)], -d / 2, d / 2),
-              (box(-w / 2, w / 2 - FREE, 0, h + UP), -d / 2 - G, -d / 2), (box(-w / 2, w / 2 - FREE, 0, h + UP), d / 2, d / 2 + G),
+    low, end = -w / 2 + 8 * run / rise, w / 2 - FREE; hollow = it.get('open') and low < end        # low: where the underside, 8 below the steps, leaves the ground
+    under = [(low, 0), (w / 2, h - 8)] if hollow else [(w / 2, 0)]
+    guard = [(-w / 2, 0), (low, 0), (end, (end - low) * rise / run), (end, h + UP), (-w / 2, h + UP)] if hollow else box(-w / 2, end, 0, h + UP)
+    shapes = [([(-w / 2 - run, 0), *under, (w / 2, h), (w / 2 - run, h)], -d / 2, d / 2), (guard, -d / 2 - G, -d / 2), (guard, d / 2, d / 2 + G),
               (box(-w / 2 - G, -w / 2, h - 16, h + UP), -d / 2 - G, d / 2 + G)]
     v = lambda q: ','.join('%+013.6f' % x for x in q)
     cross = lambda a, b: [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]

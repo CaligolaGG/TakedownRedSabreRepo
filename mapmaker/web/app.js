@@ -21,6 +21,10 @@ const ui = { view: '2d', level: 0, tab: 'build', gizmo: 'move', tool: null, ceil
 const base = () => G.levelBase(map, ui.level), cutAt = () => base() + 190, flags = () => map.items.filter(i => i.type === 'flag');      // cutAt: how high the top view of one of the game's maps looks into it
 const item = id => map.items.find(i => i.id === id);
 const sel = () => item(selected);
+// The debug spawn: where Test map starts. It is an item like any other while editing, but only this browser remembers it (by map name): never in a saved or built map.
+const isDebug = i => i.type === 'debug', clean = m => ({ ...m, items: m.items.filter(i => !isDebug(i)) });
+const bare = s => s.includes('"type":"debug"') ? JSON.stringify(JSON.parse(s).filter(i => !isDebug(i))) : s;      // the items as text, without it: tells whether the map itself changed
+function keepDebug() { const all = store.get('debug', {}), d = map.items.find(isDebug); if (!d && !all[map.name]) return; if (d) all[map.name] = { x: d.x, y: d.y, z: d.z, yaw: d.yaw }; else delete all[map.name]; store.set('debug', all); }
 
 // ---------- several things at once ----------
 let extra = new Set();                        // other selected things besides `selected`
@@ -77,6 +81,7 @@ const KINDS = {
   light: { label: 'Light', help: 'Rooms already come with their own', make: () => ({ type: 'light', dz: 260, radius: 700, bright: .4, color: '#fff4e5' }) },
   flag: { label: 'Editor flag', help: 'Marks a place for you. Not in the game', make: () => ({ type: 'flag', name: flagName(), note: '' }) },
   player: { label: 'Player spawn', help: 'Up to 6 players. The arrow shows where they look', make: () => ({ type: 'player', yaw: 0 }) },
+  debug: { label: 'Debug spawn', help: 'Test map starts here. Only in the editor', make: () => ({ type: 'debug', yaw: 0 }) },
   entrance: { label: 'Entrance', help: 'Drag a rectangle. Up to two, A and B', draw: 'rect', make: () => ({ type: 'entrance', tag: freeTag() || 'B', yaw: 0, w: 384, d: 256 }) },
   point: { label: 'Route point' },            // of: the enemy that walks there; the order in the map's list is the order of walking
   enemy: { label: 'Enemy spawn', help: 'One enemy each. Can walk a route you draw', make: () => ({ type: 'enemy', yaw: 180, ...(ui.weapon ? { weapon: ui.weapon } : {}) }) },
@@ -84,6 +89,7 @@ const KINDS = {
 for (const [k, g] of Object.entries(G.GOALS)) KINDS['goal:' + k] = { label: g.name, help: GOAL_HELP[k], make: () => ({ type: 'goal', kind: k, yaw: k === 'Extract' ? 0 : 90, ...(k === 'Extract' ? { r: 200 } : {}) }) };
 const freeTag = () => G.TAGS.find(t => !map.items.some(i => i.type === 'entrance' && i.tag === t));
 const ICONS = {
+  debug: 'M12 3a3 3 0 1 1 0 6 3 3 0 0 1 0-6M5 21c0-10 14-10 14 0M10 14l5 3-5 3z',
   entrance: 'M3 5h18v14H3zM12 8l-3.500 8M12 8l3.500 8M10 13.500h4',
   'goal:Bomb': 'M4 9h16v10H4zM8 9V6h8v3M7 13h5M15 13v3M18 13v3', 'goal:Server': 'M6 2h12v20H6zM6 8h12M6 14h12M9 5h3M9 11h3M9 17h3', 'goal:Disk': 'M4 7h16v11H4zM4 14h16M16 16h1M9 3l2 4M15 3l-2 4', 'goal:Panel': 'M5 3h14v18H5zM8 6h8v5H8zM8 15h2M12 15h2M8 18h2M12 18h2',
   'goal:Satellite': 'M4 4c0 9 7 16 16 16zM12 12l5-5M17 3a4 4 0 0 1 4 4', 'goal:Case': 'M3 8h18v12H3zM9 8V5h6v3M3 13h18', 'goal:Papers': 'M3 6h7l2 2h9v11H3zM7 12h10M7 15h7', 'goal:Hostage': 'M12 3a3 3 0 1 1 0 6 3 3 0 0 1 0-6M6 21c0-10 12-10 12 0M8 16h8', 'goal:Extract': 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18M12 7v9M8 12l4 4 4-4',
@@ -106,11 +112,12 @@ function areaFields(l) {
 const titleOf = it => it.type === 'entrance' ? 'Entrance ' + it.tag : it.type === 'prop' ? lib.models.get(it.model)?.name || 'Missing object' : it.type === 'goal' ? G.GOALS[it.kind]?.name || 'Objective' : it.type === 'flag' ? it.name : KINDS[it.type].label;
 
 const setLevelBox = () => { ui.level = 0; $('level').value = 1; };
-function setMap(m) {
-  map = m; setLevelBox(); map.enemies ??= { auto: true, light: 5, medium: 2, heavy: 1 }; nextId = Math.max(0, ...map.items.map(i => i.id)) + 1;
+function setMap(m, known = true) {             // known: false for a new map, which may have the name of an old one
+  map = clean(m); setLevelBox(); map.enemies ??= { auto: true, light: 5, medium: 2, heavy: 1 }; nextId = Math.max(0, ...map.items.map(i => i.id)) + 1;
+  const d = known && store.get('debug', {})[map.name]; if (d) map.items.push({ id: nextId++, type: 'debug', ...d });
   selected = null; extra.clear(); points = []; past.length = future.length = 0; $('name').value = map.name; setDirty(false); rebuild(); renderPanel(); renderMenu(); fit();
 }
-function setDirty(v) { dirty = v; $('saved').textContent = v ? 'Not saved' : 'Saved'; if (map) store.set('draft', v ? map : null); }
+function setDirty(v) { dirty = v; $('saved').textContent = v ? 'Not saved' : 'Saved'; if (map) store.set('draft', v ? clean(map) : null); }
 let before = null;
 const begin = () => { before ??= JSON.stringify(map.items); };
 // After every change: at most two entrances, called A and B, and player spawns that were placed or moved stay inside them. One that is only left behind,
@@ -128,13 +135,14 @@ function settle(was) {
 }
 function commit() {
   if (before === null) return;
+  for (const i of map.items.filter(isDebug).slice(0, -1)) { map.items.splice(map.items.indexOf(i), 1); extra.delete(i.id); if (selected === i.id) selected = null; }      // only one: the newest
   settle(JSON.parse(before));
   const now = JSON.stringify(map.items);
-  if (now !== before) { past.push(before); if (past.length > 100) past.shift(); future.length = 0; setDirty(true); }
+  if (now !== before) { past.push(before); if (past.length > 100) past.shift(); future.length = 0; keepDebug(); if (bare(now) !== bare(before)) setDirty(true); }
   before = null; rebuild(); renderPanel(); buttons(); if (ui.tab === 'map') renderMenu();
 }
 function edit(fn) { begin(); fn(); commit(); }
-function step(from, to) { if (!from.length) return; to.push(JSON.stringify(map.items)); map.items = JSON.parse(from.pop()); const left = picks().map(i => i.id); selected = left[0] ?? null; extra = new Set(left.slice(1)); setDirty(true); rebuild(); renderPanel(); buttons(); if (ui.tab === 'map') renderMenu(); }
+function step(from, to) { if (!from.length) return; const was = JSON.stringify(map.items), now = from.pop(); to.push(was); map.items = JSON.parse(now); keepDebug(); const left = picks().map(i => i.id); selected = left[0] ?? null; extra = new Set(left.slice(1)); if (bare(now) !== bare(was)) setDirty(true); rebuild(); renderPanel(); buttons(); if (ui.tab === 'map') renderMenu(); }
 function buttons() { $('undo').disabled = !past.length; $('redo').disabled = !future.length; }
 function select(id) { if (selected === id && !extra.size) return; selected = id; extra.clear(); mark(); renderPanel(); }
 
@@ -201,7 +209,7 @@ function rebuild() {
         const own = it.mats && { mats: it.mats }; S.model(it.model).then(m => { if (m) p.add(new THREE.Mesh(m.g, own ? S.matsOf(own, m) : m.mats)); later(); });
       }
       p.matrix.copy(S.matrix(it)); p.matrixWorldNeedsUpdate = true; g.add(p);
-    } else if (it.type === 'door' || it.type === 'player' || it.type === 'enemy') {
+    } else if (it.type === 'door' || it.type === 'player' || it.type === 'enemy' || isDebug(it)) {
       const o = it.type === 'door' ? doorObject(it.kind) : S.figure(it.type);
       o.position.copy(V(it.x, it.y, it.z)); o.rotation.y = -it.yaw * Math.PI / 180; g.add(o);
       if (it.type === 'enemy' && route(it).length) {        // its route, drawn on the floor
@@ -459,7 +467,7 @@ function surface(leave, by = ray, all = false) {                 // all: also do
 }
 // Where a new thing goes, after aim(). In 3D that is what the mouse points at: on top of it, or on the floor in front of it. The top view keeps to the chosen storey
 // and the objects that work as a floor. People and stairs don't go on furniture. -> {x, y, z, hit}
-const NOT_ON_THINGS = ['entrance', 'player', 'enemy', 'point', 'stairs', 'room', 'ceil', 'wall', 'opening', 'door'], downward = new THREE.Raycaster();
+const NOT_ON_THINGS = ['entrance', 'player', 'debug', 'enemy', 'point', 'stairs', 'room', 'ceil', 'wall', 'opening', 'door'], downward = new THREE.Raycaster();
 function spot(type) {
   if (type === 'ceil' && ui.view !== '2d') {     // pointing at a wall means its upper edge
     const w = surface(i => i.type === 'prop' || i.type === 'ceil'); if (w?.role === 'wall') { const { z, h } = w.it, top = w.n.y > .6, g = top ? { x: w.p.x, y: w.p.z } : ground(z + h) || { x: w.p.x, y: w.p.z }; return { ...g, z, h, hit: w }; }
@@ -522,7 +530,7 @@ function showGhost(it) {
 }
 function ghostOf(it, k) {
   if (it.type === 'prop') { S.model(it.model).then(m => { if (!m || ghostKey !== k) return; const o = new THREE.Mesh(m.g, m.mats); o.matrixAutoUpdate = false; o.matrix.copy(S.matrix(it)); ghost.add(o); draw(); }); return; }
-  if (['player', 'enemy', 'door', 'goal', 'flag'].includes(it.type)) { const o = it.type === 'flag' ? S.flag() : it.type === 'goal' ? goalObject(it) : it.type === 'door' ? doorObject(it.kind) : S.figure(it.type); o.position.copy(V(it.x, it.y, it.z)); o.rotation.y = -(it.yaw || 0) * Math.PI / 180; ghost.add(o); return; }
+  if (['player', 'debug', 'enemy', 'door', 'goal', 'flag'].includes(it.type)) { const o = it.type === 'flag' ? S.flag() : it.type === 'goal' ? goalObject(it) : it.type === 'door' ? doorObject(it.kind) : S.figure(it.type); o.position.copy(V(it.x, it.y, it.z)); o.rotation.y = -(it.yaw || 0) * Math.PI / 180; ghost.add(o); return; }
   const box = (c, h, yaw, fill = true) => { for (const [G3, m, n] of fill ? [[cubeG, ghostF, 10], [edgeG, ghostM, 11]] : [[edgeG, ghostM, 11]]) {
     const o = G3 === cubeG ? new THREE.Mesh(G3, m) : new THREE.LineSegments(G3, m); o.scale.set(h[0] * 2, h[2] * 2, h[1] * 2); o.position.copy(V(...c)); if (yaw?.c) o.quaternion.copy(S.turned(yaw)); else o.rotation.y = -(yaw || 0) * Math.PI / 180; o.renderOrder = n; ghost.add(o); } };
   if (it.type === 'block') { const [b] = G.solids([it]); return box(b.c, b.h, b); }
@@ -541,7 +549,7 @@ canvas.addEventListener('pointerdown', e => {
   if (tool) {
     if (tool.group) { const l = groupAt(e); if (l) edit(() => addCopies(l)); }
     else if (tool.draw) { const p = spot(tool.key); if (p) dragging = { kind: 'draw', z: p.z, h: p.h, a: { x: snapV(p.x), y: snapV(p.y) } }; }
-    else { const it = candidate(e); if (it) { edit(() => { it.id = nextId++; map.items.push(it); }); selected = null; mark(); } else if (tool.key === 'door') hint('A door needs a wall: point at one.'); }
+    else { const it = candidate(e); if (it) { edit(() => { it.id = nextId++; map.items.push(it); }); selected = null; mark(); if (isDebug(it)) { setTool(null); select(it.id); } } else if (tool.key === 'door') hint('A door needs a wall: point at one.'); }
     canvas.setPointerCapture(e.pointerId); return;
   }
   const id = pick()?.id ?? null, add = e.shiftKey || e.ctrlKey || e.metaKey, flat = ui.view === '2d', big = !id || BIG.includes(item(id).type), had = isPicked(id);
@@ -656,7 +664,7 @@ function remove() {
 }
 // What a copy contains. Player spawns that merely stand in a copied room stay out: a map needs only one set.
 // Route points go with their enemy, wherever they are, and never without it.
-const copyable = () => { const l = together(false).filter(i => i.type !== 'point' && (!['player', 'entrance'].includes(i.type) || isPicked(i.id))); return [...l, ...l.filter(i => i.type === 'enemy').flatMap(route)]; };
+const copyable = () => { const l = together(false).filter(i => i.type !== 'point' && (!['player', 'entrance', 'debug'].includes(i.type) || isPicked(i.id))); return [...l, ...l.filter(i => i.type === 'enemy').flatMap(route)]; };
 const noCopy = () => toast('Route points are copied together with their enemy.');
 function duplicate() {
   if (!sel()) return; const l = copyable(), it = l[0]; if (!it) return noCopy();
@@ -714,14 +722,14 @@ function setAround(o, quiet) {
 const spread = m => { const [a, b, c] = S.dims(m); return `${Math.round(a)} × ${Math.round(b)} × ${Math.round(c)}`; };
 function toolButton(k) {
   const d = KINDS[k]; return h('button', { className: 'item' + (ui.tool === k ? ' on' : ''), 'data-key': k, onclick: () => { if (k === 'entrance' && !freeTag()) return toast('This map already has two entrances. Select one to move or resize it.'); setTool(ui.tool === k ? null : { key: k, make: d.make, draw: d.draw }); } },
-    icon(k, k === 'entrance' ? '#7ee08f' : k === 'player' ? '#6aa8ee' : k === 'enemy' ? '#ea7466' : undefined), h('span', {}, d.label, h('small', { textContent: d.help })));
+    icon(k, k === 'entrance' ? '#7ee08f' : k === 'player' ? '#6aa8ee' : k === 'enemy' ? '#ea7466' : k === 'debug' ? '#d58cf0' : undefined), h('span', {}, d.label, h('small', { textContent: d.help })));
 }
 const field = (label, input) => h('label', { className: 'f' }, h('span', { textContent: label, className: 'dim' }), input);
 function renderMenu() {
   document.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === ui.tab));
   const m = $('menu'), at = m.dataset.tab === ui.tab ? m.scrollTop : 0; m.replaceChildren(); m.dataset.tab = ui.tab;
   if (ui.tab === 'build') m.append(...['room', 'wall', 'floor', 'ceil', 'door', 'opening', 'stairs', 'block', 'light', 'flag'].map(toolButton), h('p', { className: 'dim', textContent: 'Real stairs, railings, walls and windows from the game are under Objects.' }));
-  if (ui.tab === 'spawns') m.append(toolButton('entrance'), toolButton('player'), toolButton('enemy'), h('p', { className: 'dim', textContent: 'Entrances are where the players start. With two, everybody chooses A or B in the game (F2). Once there is one, player spawns only go inside. Without any, they go anywhere.' }), h('p', { className: 'dim', textContent: 'Keep enemies at least one room away from the players, or they shoot at once.' }));
+  if (ui.tab === 'spawns') m.append(toolButton('entrance'), toolButton('player'), toolButton('enemy'), toolButton('debug'), h('p', { className: 'dim', textContent: 'Entrances are where the players start. With two, everybody chooses A or B in the game (F2). Once there is one, player spawns only go inside. Without any, they go anywhere.' }), h('p', { className: 'dim', textContent: 'Keep enemies at least one room away from the players, or they shoot at once.' }));
   if (ui.tab === 'goals') renderGoals(m);
   if (ui.tab === 'map') renderMapTab(m);
   if (ui.tab === 'objects') {
@@ -954,6 +962,7 @@ function renderPanel() {
   if (it.type === 'point' && item(it.of)) { const l = route(item(it.of)); p.append(h('p', { className: 'dim', textContent: `Point ${l.indexOf(it) + 1} of ${l.length} on this enemy's route. Drag it, or delete it.` }), h('div', { className: 'row' }, h('button', { textContent: 'Select the enemy', onclick: () => select(it.of) }))); }
   if (it.type === 'flag') p.append(h('h4', { textContent: 'Flag' }), field('Name', h('input', { value: it.name, maxLength: 40, onchange: e => { const v = e.target.value.trim(); v ? edit(() => { it.name = v; }) : renderPanel(); } })), h('h4', { textContent: 'Description' }), h('textarea', { value: it.note || '', placeholder: 'Notes for yourself', 'aria-label': 'Description', onchange: e => edit(() => { it.note = e.target.value; }) }),
     h('p', { className: 'dim', textContent: 'Only for the editor: it is not in the game. The Flags list at the top jumps to it.' }));
+  if (isDebug(it)) p.append(h('p', { className: 'dim', textContent: 'Test map starts here instead of at a player spawn, looking along the arrow. It is not saved in the map file and never in the game. Delete it to start at the player spawn again.' }));
   if (it.type === 'entrance') { const n = map.items.filter(i => i.type === 'player' && G.entranceOf(map.items, i) === it).length, two = G.entrances(map.items).length > 1;
     p.append(h('p', { className: 'dim', textContent: `${n} player spawn${n === 1 ? '' : 's'} inside, moved and turned together with it. ${two ? 'In the game, everybody chooses A or B in the F2 menu.' : 'The only entrance: all players start here. Draw a second one to have a choice.'}` }),
       ...(two ? [h('div', { className: 'row' }, h('button', { textContent: `Make it ${it.tag === 'A' ? 'B' : 'A'}`, title: 'Swaps the letters of the two entrances', onclick: () => edit(() => { for (const e of G.entrances(map.items)) e.tag = e.tag === 'A' ? 'B' : 'A'; }) }))] : [])); }
@@ -1012,7 +1021,7 @@ async function save() {
   const n = $('name').value.trim(); if (!validName(n)) { toast('Use letters, digits and _ for the name, starting with a letter.'); $('name').focus(); return false; }
   try {
     if (n !== savedAs && (await api('maps')).some(x => x.toLowerCase() === n.toLowerCase()) && !await ask(`Replace the saved map "${n}"?`, 'Replace')) return false;
-    map.name = n; await api('maps/' + n, map); savedAs = n; setDirty(false); store.set('last', n); toast(`Saved "${n}"`); return true;
+    map.name = n; await api('maps/' + n, clean(map)); keepDebug(); savedAs = n; setDirty(false); store.set('last', n); toast(`Saved "${n}"`); return true;
   } catch (e) { toast(e.message); return false; }
 }
 function dialog(...kids) { const d = $('dlg'); d.replaceChildren(...kids); if (!d.open) d.showModal(); return d; }
@@ -1021,7 +1030,7 @@ const leave = async () => !dirty || await ask('You have changes that are not sav
 async function load(n) { setMap(await api('maps/' + n)); savedAs = n; store.set('last', n); }
 
 $('save').onclick = save;
-$('new').onclick = async () => { if (await leave()) { savedAs = null; setMap(starter()); setTool(null); } };
+$('new').onclick = async () => { if (await leave()) { savedAs = null; setMap(starter(), false); setTool(null); } };
 $('open').onclick = async () => {
   if (!await leave()) return;
   try {
@@ -1068,7 +1077,7 @@ $('build').onclick = async () => {
   if (!await save()) return;
   const log = h('pre'), title = h('h3', { textContent: `Building "${map.name}"` }), info = h('p', { className: 'dim', textContent: 'This takes 2 to 3 minutes, much longer for a copy of a game map. An Unreal Editor window opens and closes by itself: leave it alone. You can keep editing meanwhile.' }), row = h('div', { className: 'row' }), n = map.name;
   const d = dialog(title, info, log, row); row.append(h('button', { textContent: 'Hide', onclick: () => d.close() }));
-  try { await api('build/' + n, { ...G.compile(map), counts: enemyCounts() }); } catch (e) { info.textContent = e.message; }
+  try { await api('build/' + n, { ...G.compile(clean(map)), counts: enemyCounts() }); } catch (e) { info.textContent = e.message; }
   $('build').disabled = true;
   const tick = async () => {
     let b; try { b = await api('build'); } catch (e) { info.textContent = e.message; $('build').disabled = false; return; }
@@ -1084,7 +1093,7 @@ const STEPS = [[/^sent: MAP IMPORTADD.*-part[1-9]/, ''], [/^sent: MAP IMPORTADD/
 const friendly = l => { const s = STEPS.find(([r]) => r.test(l)); return !s ? l : s[2] ? s[2] + l.slice(l.indexOf(' ') + 1) : s[1] ?? l.slice(6).replace(/^./, c => c.toUpperCase()); };
 let playing = false;
 $('test').onclick = async () => {
-  if (!map.items.some(i => i.type === 'player')) { ui.tab = 'spawns'; renderMenu(); return toast('Place a player spawn first.'); }
+  if (!map.items.some(i => i.type === 'player' || isDebug(i))) { ui.tab = 'spawns'; renderMenu(); return toast('Place a player spawn first.'); }
   setTool(null); playing = true;
   try { await playTest(map, renderer, store); } catch (e) { console.error(e); toast('The test stopped: ' + e.message); $('play').hidden = true; }
   $('view3d').append(canvas); playing = false; resize(); draw();

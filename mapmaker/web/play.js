@@ -26,7 +26,8 @@ export async function buildWorld(map) {
   }
   for (const it of G.climbs(map.items)) if (G.ramp(it)) {       // what feet touch on stairs, as in the game
     const side = G.ramp(it).map(([x, z]) => [-1, 1].map(k => { const [px, py] = G.rot(x, k * it.d / 2, it.yaw || 0); return [it.x + px, it.z + z, it.y + py]; })).flat();
-    pieces.push({ pos: side.flat(), idx: [0, 1, 7, 0, 7, 6, 6, 7, 5, 6, 5, 4], matrix: new THREE.Matrix4() });
+    const e = side.length - 2, t = e - 2;                 // the slope and the flat end
+    pieces.push({ pos: side.flat(), idx: [0, 1, e + 1, 0, e + 1, e, e, e + 1, t + 1, e, t + 1, t], matrix: new THREE.Matrix4() });
   }
   const breaks = [], here = new Set(G.draw(map));       // the objectives of this round
   // Equal objects are drawn in one go, which keeps the big maps of the game fluent. Mirrored ones need a group of their own.
@@ -178,7 +179,7 @@ export class Walker {                                 // the player's body; no d
 }
 
 export async function playTest(map, renderer, store) {
-  const w = await buildWorld(map), spawns = map.items.filter(i => i.type === 'player'), me = new Walker(w, spawns[0]);
+  const w = await buildWorld(map), start = map.items.find(i => i.type === 'debug') || map.items.find(i => i.type === 'player'), me = new Walker(w, start);      // the editor's debug spawn goes first
   const cam = new THREE.PerspectiveCamera(P.fov, 1, 3, 30000), box = $('play'), canvas = renderer.domElement, keys = new Set(), ac = new AbortController(), on = (t, e, f) => t.addEventListener(e, f, { signal: ac.signal });
   cam.rotation.order = 'YXZ';
   const lamps = Array.from({ length: Math.min(6, w.lamps.length) }, () => { const l = new THREE.PointLight(0xffffff, 1, 1000, 0); w.scene.add(l); return l; });
@@ -213,7 +214,7 @@ export async function playTest(map, renderer, store) {
     if (live) patrol(w, dt, me);
     if (live) work(w, me, dt, K('Space'));
     if (live) me.tick(dt, { f: K('KeyW') - K('KeyS'), r: K('KeyD') - K('KeyA'), run: $('p-run').checked !== (K('ShiftLeft') || K('ShiftRight')), sprint: K('ControlLeft'), crouch: K('KeyC'), jump: K('KeyJ') && $('p-jump').checked, lean: K('KeyE') - K('KeyQ') });
-    if (me.pos.y < bottom) { const s = spawns[0]; me.pos.copy(V(s.x, s.y, s.z + 2)); me.vel.set(0, 0, 0); }
+    if (me.pos.y < bottom) { const s = start; me.pos.copy(V(s.x, s.y, s.z + 2)); me.vel.set(0, 0, 0); }
     const sx = Math.cos(me.yaw), sz = -Math.sin(me.yaw); cam.position.set(me.pos.x + sx * me.lean * 32, me.pos.y + me.eye - Math.abs(me.lean) * 5, me.pos.z + sz * me.lean * 32); cam.rotation.set(me.pitch, me.yaw, -me.lean * P.lean * Math.PI / 180);
     if (now - tab > 200) {
       tab = now; const near = w.lamps.sort((a, b) => a.p.distanceToSquared(cam.position) - b.p.distanceToSquared(cam.position));

@@ -178,7 +178,7 @@ export function flag(name) {
 
 const cache = {};
 export function figure(kind) {                 // a player or enemy marker: 180 tall, 68 wide, like the game's
-  const col = { enemy: 0xd14b3d, hostage: 0xe3c04a }[kind] || 0x3f86d6;
+  const col = { enemy: 0xd14b3d, hostage: 0xe3c04a, debug: 0xb44fd8 }[kind] || 0x3f86d6;
   cache[kind] ??= new THREE.MeshLambertMaterial({ color: col }); cache.skin ??= new THREE.MeshLambertMaterial({ color: 0x30343a });
   const g = new THREE.Group(), add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
   const F = cache.F ??= { leg: new THREE.CapsuleGeometry(9, 62, 3, 8), body: new THREE.CapsuleGeometry(19, 34, 4, 12), arm: new THREE.CapsuleGeometry(6, 40, 3, 8), head: new THREE.SphereGeometry(12, 14, 10), gun: new THREE.BoxGeometry(52, 6, 5), ring: new THREE.RingGeometry(30, 34, 32).rotateX(-Math.PI / 2), arrow: new THREE.ConeGeometry(11, 24, 3).rotateZ(-Math.PI / 2) };
